@@ -80,15 +80,15 @@ class PostInstallSetupRobolectricTest {
       p.iconStyle == IconStyle.DOT_MONO && !p.grayscaleWallpaper && !p.useSystemWallpaper
     }
 
-    // Advance to Step 3: Ultra-Smooth vs Low Power & Search Bar layout
+    // Advance to Step 3: Balanced vs Eco & Search Bar layout
     composeTestRule.onNodeWithTag("setup_next_button").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("Performance & search layout", substring = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("setup_perf_power_saver").performScrollTo().assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithText("Efficiency & search layout", substring = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("setup_perf_eco").performScrollTo().assertIsDisplayed().performClick()
     composeTestRule.onNodeWithTag("setup_search_bottom_only").performScrollTo().assertIsDisplayed().performClick()
     waitUntilMainIdle {
       val p = viewModel.uiState.value.preferences
-      p.performanceProfile == PerformanceProfile.POWER_SAVER && !p.showDrawerTopSearchBar
+      p.performanceProfile == PerformanceProfile.ECO && !p.showDrawerTopSearchBar
     }
 
     // Advance to Step 4: Quick Control Guide reflects chosen Swipe Up + A-Z Slide mode & system actions

@@ -80,6 +80,8 @@ import com.example.data.apps.AppInfo
 import com.example.data.preferences.HomeAlphabetVisibility
 import com.example.data.preferences.QuickActionMode
 import com.example.data.preferences.TypographyStyle
+import com.example.data.workspace.AppFolder
+import com.example.data.workspace.MicroWidgetKind
 import com.example.platform.ClockSnapshot
 import com.example.ui.LauncherUiState
 import com.example.ui.components.AlphabetRail
@@ -91,6 +93,7 @@ import com.example.ui.components.LeftAlphabetEdgeSensor
 import com.example.ui.components.MistAppIcon
 import com.example.ui.components.MusicBanner
 import com.example.ui.components.rememberAlphabetRailController
+import com.example.ui.overlays.HomeFolderTile
 import com.example.ui.theme.FunctionalSansFontFamily
 import com.example.ui.theme.MistColors
 import com.example.ui.theme.appLabelTextStyle
@@ -127,6 +130,13 @@ fun HomeScreen(
   onMediaSeekRelative: (Long) -> Unit = {},
   onMediaVolumeChange: (Int) -> Unit = {},
   onMediaOpenPlayer: () -> Unit = {},
+  onBatteryWidgetClick: () -> Unit = {},
+  onToggleEcoMode: () -> Unit = {},
+  onAgendaWidgetClick: () -> Unit = {},
+  onNotesWidgetClick: () -> Unit = {},
+  onFocusSessionClick: () -> Unit = {},
+  onOpenFolder: (AppFolder) -> Unit = {},
+  onManageFolders: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   val prefs = uiState.preferences
@@ -293,7 +303,53 @@ fun HomeScreen(
         onDateClick = onDateClick
       )
 
-      Spacer(modifier = Modifier.height(18.dp))
+      Spacer(modifier = Modifier.height(10.dp))
+
+      if (uiState.activeFocusMinutesLeft > 0) {
+        ActiveFocusSessionPill(
+          remainingMinutes = uiState.activeFocusMinutesLeft,
+          isTopBright = uiState.wallpaper.isTopBright,
+          onClick = onFocusSessionClick
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+      }
+
+      if (prefs.showMicroWidgets) {
+        val enabledKinds = remember(
+          prefs.microWidgetBatteryEnabled,
+          prefs.microWidgetAgendaEnabled,
+          prefs.microWidgetNotesEnabled
+        ) {
+          buildList {
+            if (prefs.microWidgetBatteryEnabled) add(MicroWidgetKind.BATTERY)
+            if (prefs.microWidgetAgendaEnabled) add(MicroWidgetKind.AGENDA)
+            if (prefs.microWidgetNotesEnabled) add(MicroWidgetKind.NOTES)
+          }
+        }
+        val pinnedNote = remember(prefs.quickNotes) {
+          prefs.quickNotes.firstOrNull { it.isPinned } ?: prefs.quickNotes.firstOrNull()
+        }
+        if (enabledKinds.isNotEmpty()) {
+          MicroWidgetStrip(
+            enabledKinds = enabledKinds,
+            battery = uiState.batterySnapshot,
+            isEcoMode = prefs.isEcoMode,
+            isAutoEco = prefs.isAutoEcoBySystemSaver,
+            nextEvent = uiState.nextAgendaEvent,
+            agendaCalendarOptIn = prefs.agendaCalendarOptIn,
+            hasCalendarPermission = uiState.hasCalendarPermission,
+            pinnedNote = pinnedNote,
+            noteCount = prefs.quickNotes.size,
+            isTopBright = uiState.wallpaper.isTopBright,
+            lowEffects = prefs.effectiveLowEffects,
+            onBatteryClick = onBatteryWidgetClick,
+            onToggleEcoMode = onToggleEcoMode,
+            onAgendaClick = onAgendaWidgetClick,
+            onNotesClick = onNotesWidgetClick
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+        }
+      }
 
       MusicBanner(
         media = uiState.activeMedia,
@@ -397,6 +453,29 @@ fun HomeScreen(
                   modifier = Modifier.widthIn(max = 190.dp)
                 )
               }
+            }
+          }
+
+          if (uiState.pinnedHomeFolders.isNotEmpty()) {
+            val appByKey = remember(uiState.visibleApps) {
+              uiState.visibleApps.associateBy { it.componentKey }
+            }
+            uiState.pinnedHomeFolders.forEach { folder ->
+              val previewApps = remember(folder, appByKey) {
+                folder.appKeys.mapNotNull { appByKey[it] }.take(4)
+              }
+              HomeFolderTile(
+                folder = folder,
+                previewApps = previewApps,
+                showLabel = prefs.showHomeLabels,
+                tileSize = prefs.iconSize.homeTileDp.dp,
+                iconCache = iconCache,
+                iconStyle = prefs.iconStyle,
+                reducedMotion = prefs.effectiveReducedMotion,
+                lowPowerMode = prefs.effectiveLowEffects,
+                onClick = { onOpenFolder(folder) },
+                onLongClick = onManageFolders
+              )
             }
           }
         }

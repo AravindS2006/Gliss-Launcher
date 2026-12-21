@@ -1,7 +1,10 @@
 package com.example.platform
 
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.AudioManager
@@ -9,8 +12,10 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -435,20 +440,74 @@ class GlissMediaSessionController(
   }
 
   fun openActivePlayer(context: Context = appContext): Boolean {
-    val controller = activeController
-    val sessionActivity = runCatching { controller?.sessionActivity }.getOrNull()
+    val pkg = activeController?.packageName?.takeIf { it.isNotBlank() }
+      ?: MediaPlaybackRegistry.activeMedia.value?.packageName?.takeIf { it.isNotBlank() }
+      ?: lastActivePackageName?.takeIf { it.isNotBlank() }
+
+    // 1. Prefer the package's direct foreground launch intent first when coming from an Activity context,
+    //    because Android 14+ BAL restrictions often silently drop cross-app PendingIntent.send() calls.
+    //    Omitting FLAG_ACTIVITY_RESET_TASK_IF_NEEDED resumes the exact active player/queue screen.
+    if (!pkg.isNullOrBlank()) {
+      val launchIntent = runCatching {
+        context.packageManager.getLaunchIntentForPackage(pkg)
+      }.getOrNull()
+      if (launchIntent != null) {
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (runCatching { context.startActivity(launchIntent) }.isSuccess) return true
+      }
+
+      // 2. Fallback via LauncherApps (works reliably across Android 14–16 activity aliases & work profiles)
+      val launchedByLauncherApps = runCatching {
+        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+          ?: return@runCatching false
+        val firstActivity = launcherApps.getActivityList(pkg, Process.myUserHandle()).firstOrNull()
+          ?: return@runCatching false
+        launcherApps.startMainActivity(firstActivity.componentName, Process.myUserHandle(), null, null)
+        true
+      }.getOrDefault(false)
+      if (launchedByLauncherApps) return true
+    }
+
+    // 3. Fallback to the MediaSession's sessionActivity PendingIntent with BAL opt-in bundle on API 34+
+    val sessionActivity = runCatching { activeController?.sessionActivity }.getOrNull()
     if (sessionActivity != null) {
-      val sent = runCatching { sessionActivity.send() }.isSuccess
+      val sent = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+          @Suppress("DEPRECATION")
+          val options = ActivityOptions.makeBasic()
+            .setPendingIntentBackgroundActivityStartMode(
+              ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+            )
+            .toBundle()
+          sessionActivity.send(context, 0, null, null, null, null, options)
+        } else {
+          sessionActivity.send()
+        }
+      }.isSuccess
       if (sent) return true
     }
-    val pkg = MediaPlaybackRegistry.activeMedia.value?.packageName ?: return false
-    val launchIntent = runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
-      ?: return false
-    // Omit FLAG_ACTIVITY_RESET_TASK_IF_NEEDED so the player resumes on the exact active song/queue screen
-    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-    return runCatching {
-      context.startActivity(launchIntent)
-    }.isSuccess
+
+    // 4. Final fallback: resolve any MAIN/LAUNCHER or CATEGORY_APP_MUSIC activity for the package
+    if (!pkg.isNullOrBlank()) {
+      val resolved = runCatching {
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          context.packageManager.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(0L))
+        } else {
+          @Suppress("DEPRECATION")
+          context.packageManager.queryIntentActivities(query, 0)
+        }.firstOrNull()
+      }.getOrNull()
+      val ai = resolved?.activityInfo
+      if (ai != null) {
+        val explicit = Intent(Intent.ACTION_MAIN)
+          .addCategory(Intent.CATEGORY_LAUNCHER)
+          .setClassName(ai.packageName, ai.name)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (runCatching { context.startActivity(explicit) }.isSuccess) return true
+      }
+    }
+    return false
   }
 
   private companion object {

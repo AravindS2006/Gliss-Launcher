@@ -118,24 +118,26 @@ class MusicBannerRobolectricTest {
     composeTestRule.onNodeWithTag("music_banner").assertIsDisplayed()
     composeTestRule.onNodeWithTag("music_banner_title", useUnmergedTree = true).assertTextContains("Midnight Glass")
     composeTestRule.onNodeWithTag("music_banner_artist", useUnmergedTree = true).assertTextContains("Velvet Echo")
+    composeTestRule.onNodeWithTag("music_banner_artwork", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("music_banner_play_pause").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("music_banner_prev").assertIsDisplayed()
     composeTestRule.onNodeWithTag("music_banner_next").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("music_banner_expand_toggle").assertIsDisplayed()
     composeTestRule.onNodeWithTag("music_banner_equalizer", useUnmergedTree = true).assertIsDisplayed()
   }
 
   @Test
-  fun `tapping music banner expands full controller with seekbar timestamps volume and open player`() {
+  fun `tapping expand toggle reveals full controller with prev seekbar timestamps volume and open player`() {
     composeTestRule.runOnUiThread {
       MediaPlaybackRegistry.updateForTest(samplePlayingTrack(isPlaying = true))
     }
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("music_banner_expanded_controls").assertDoesNotExist()
-    composeTestRule.onNodeWithTag("music_banner_body").performClick()
+    composeTestRule.onNodeWithTag("music_banner_expand_toggle").performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("music_banner_expanded_controls").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("music_banner_prev").assertIsDisplayed()
     composeTestRule.onNodeWithTag("music_banner_seekbar").assertIsDisplayed()
     composeTestRule.onNodeWithTag("music_banner_elapsed_time").assertIsDisplayed()
     composeTestRule.onNodeWithTag("music_banner_total_time").assertTextContains("3:45")

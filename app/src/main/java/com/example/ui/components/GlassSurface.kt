@@ -42,17 +42,17 @@ fun GlassSurface(
       .clip(shape)
       .drawWithCache {
         val topLifted = Color(
-          red = (backgroundColor.red + 0.025f).coerceAtMost(1f),
-          green = (backgroundColor.green + 0.025f).coerceAtMost(1f),
-          blue = (backgroundColor.blue + 0.028f).coerceAtMost(1f),
-          alpha = backgroundColor.alpha.coerceIn(0.24f, 0.98f)
+          red = (backgroundColor.red + 0.032f).coerceAtMost(1f),
+          green = (backgroundColor.green + 0.032f).coerceAtMost(1f),
+          blue = (backgroundColor.blue + 0.036f).coerceAtMost(1f),
+          alpha = backgroundColor.alpha.coerceIn(0.26f, 0.98f)
         )
         val bodyBrush = Brush.verticalGradient(
           colors = listOf(topLifted, backgroundColor)
         )
-        val meniscusHeight = (size.height * 0.14f).coerceAtLeast(1f)
+        val meniscusHeight = (size.height * 0.16f).coerceAtLeast(1f)
         val meniscusBrush = Brush.verticalGradient(
-          colors = listOf(Color(0x10FFFFFF), Color.Transparent),
+          colors = listOf(Color(0x18FFFFFF), Color.Transparent),
           startY = 0f,
           endY = meniscusHeight
         )
@@ -65,7 +65,7 @@ fun GlassSurface(
           )
         }
       }
-      .border(0.8.dp, LIQUID_GLASS_RIM_BRUSH, shape)
+      .border(0.85.dp, LIQUID_GLASS_RIM_BRUSH, shape)
   }
 
   Box(
@@ -76,8 +76,8 @@ fun GlassSurface(
 
 internal val LIQUID_GLASS_RIM_BRUSH = Brush.linearGradient(
   colors = listOf(
-    Color(0x46FFFFFF),
-    Color(0x16FFFFFF),
-    Color(0x26FFFFFF)
+    Color(0x58FFFFFF),
+    Color(0x18FFFFFF),
+    Color(0x32FFFFFF)
   )
 )

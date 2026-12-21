@@ -25,9 +25,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,6 +69,7 @@ fun AppContextMenuDialog(
   favoriteIndex: Int,
   favoriteCount: Int,
   isHidden: Boolean,
+  isGuarded: Boolean = false,
   iconCache: AppIconCache,
   iconStyle: IconStyle,
   reducedMotion: Boolean = false,
@@ -73,6 +77,8 @@ fun AppContextMenuDialog(
   onToggleFavorite: () -> Unit,
   onMoveFavoriteEarlier: () -> Unit,
   onMoveFavoriteLater: () -> Unit,
+  onAddToFolder: () -> Unit = {},
+  onToggleGuard: () -> Unit = {},
   onOpenAppInfo: () -> Unit,
   onToggleHide: () -> Unit,
   onUninstall: () -> Unit,
@@ -225,6 +231,22 @@ fun AppContextMenuDialog(
             onClick = onMoveFavoriteLater
           )
         }
+
+        ContextActionRow(
+          icon = Icons.Outlined.Folder,
+          label = stringResource(R.string.action_add_to_folder),
+          testTag = "ctx_add_to_folder",
+          onClick = onAddToFolder
+        )
+
+        ContextActionRow(
+          icon = if (isGuarded) Icons.Rounded.Shield else Icons.Outlined.Shield,
+          label = stringResource(
+            if (isGuarded) R.string.action_unguard_app else R.string.action_guard_app
+          ),
+          testTag = "ctx_toggle_guard",
+          onClick = onToggleGuard
+        )
 
         ContextActionRow(
           icon = Icons.Outlined.Info,

@@ -23,7 +23,7 @@ val rawVersionTag: String = sequenceOf(
   }.standardOutput.asText.map { it.trim() }.orNull
 )
   .mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }
-  .firstOrNull() ?: "v1.2.0"
+  .firstOrNull() ?: "v1.2.9"
 
 val normalizedVersionName: String = rawVersionTag.removePrefix("v").removePrefix("V")
   .ifBlank { "1.0.0" }

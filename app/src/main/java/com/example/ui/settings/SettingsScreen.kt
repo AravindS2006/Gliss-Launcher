@@ -111,10 +111,15 @@ fun SettingsScreen(
   onStartSetupWizard: () -> Unit = {},
   onStartWalkthrough: () -> Unit,
   onSetMusicBannerEnabled: (Boolean) -> Unit = {},
-  onSetMusicBannerShowInDrawer: (Boolean) -> Unit = {},
   onSetMusicBannerShowWhenPaused: (Boolean) -> Unit = {},
   onSetMusicBannerAccentGlow: (Boolean) -> Unit = {},
   onOpenMusicAccessSetup: () -> Unit = {},
+  onSetShowMicroWidgets: (Boolean) -> Unit = {},
+  onSetMicroWidgetBatteryEnabled: (Boolean) -> Unit = {},
+  onSetMicroWidgetAgendaEnabled: (Boolean) -> Unit = {},
+  onSetMicroWidgetNotesEnabled: (Boolean) -> Unit = {},
+  onOpenFoldersManager: () -> Unit = {},
+  onOpenFocusWellbeing: () -> Unit = {},
   onClose: () -> Unit
 ) {
   BackHandler(onBack = onClose)
@@ -175,16 +180,16 @@ fun SettingsScreen(
           .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
       ) {
-        // PERFORMANCE & BATTERY
-        SectionBlock(title = "Performance & Battery") {
+        // EFFICIENCY & BATTERY
+        SectionBlock(title = "Efficiency & Battery") {
           SegmentedPreferenceRow(
-            title = "Performance Mode",
-            subtitle = if (prefs.systemBatterySaver && prefs.performanceProfile == PerformanceProfile.ULTRA_SMOOTH) {
-              "Battery Saver on — Ultra-Smooth paused, effects reduced until it turns off"
-            } else if (prefs.isPowerSaver) {
-              "Low Power active — blur, motion & background prewarm reduced for battery"
+            title = "Visual Mode",
+            subtitle = if (prefs.isAutoEcoBySystemSaver) {
+              "Android Battery Saver is on — auto-switched to Eco until it turns off"
+            } else if (prefs.isEcoMode) {
+              "Eco active — blur, motion & background prewarm reduced for maximum battery savings"
             } else {
-              "Ultra-Smooth active — 120Hz GPU springs, frosted blur & prewarmed icons"
+              "Balanced active — fluid GPU springs, subtle frosted glass & foreground-only caching"
             },
             options = PerformanceProfile.entries,
             selected = prefs.performanceProfile,
@@ -192,24 +197,109 @@ fun SettingsScreen(
             optionTestTag = { "perf_mode_${it.name.lowercase()}" },
             onSelect = onSetPerformanceProfile
           )
+          DividerLine()
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 16.dp, vertical = 11.dp)
+              .testTag("efficiency_contract_card"),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+          ) {
+            Text(
+              text = "Efficiency Contract",
+              fontFamily = FunctionalSansFontFamily,
+              fontWeight = FontWeight.Medium,
+              fontSize = 13.sp,
+              color = MistColors.OffWhite
+            )
+            Text(
+              text = "Zero internet permission · Zero background loops · Home-only media & battery listeners · Auto-Eco sync with system Battery Saver",
+              fontFamily = FunctionalSansFontFamily,
+              fontSize = 11.5.sp,
+              lineHeight = 16.sp,
+              color = MistColors.FrostedGrey
+            )
+          }
         }
 
-        // MEDIA & MUSIC
+        // FOLDERS & WELLBEING
+        SectionBlock(title = "Folders & Wellbeing") {
+          NavigationPreferenceRow(
+            title = "Smart App Groups & Pop-Up Folders",
+            subtitle = if (prefs.folders.isEmpty()) {
+              "One-tap offline grouping or create pinned 2×2 glass folders"
+            } else {
+              "${prefs.folders.size} folder${if (prefs.folders.size == 1) "" else "s"} · ${uiState.pinnedHomeFolders.size} pinned on Home"
+            },
+            testTag = "settings_folders_row",
+            onClick = onOpenFoldersManager
+          )
+          DividerLine()
+          NavigationPreferenceRow(
+            title = "Focus Pause & Wellbeing",
+            subtitle = if (prefs.guardedAppKeys.isEmpty()) {
+              "Mindful breathing pause before distracting apps — zero extra permissions"
+            } else {
+              "${prefs.guardedAppKeys.size} guarded · ${prefs.focusPauseSeconds}s pause · ${prefs.focusGraceMinutes}m grace"
+            },
+            testTag = "settings_focus_wellbeing_row",
+            onClick = onOpenFocusWellbeing
+          )
+        }
+
+        // HOME MICRO-WIDGETS
+        SectionBlock(title = "Home Micro-Widgets") {
+          TogglePreferenceRow(
+            title = "Show Micro-Widget Pill",
+            subtitle = "Single swipeable glass slot beneath the clock & date",
+            checked = prefs.showMicroWidgets,
+            testTag = "pref_micro_widgets_enabled",
+            onCheckedChange = onSetShowMicroWidgets
+          )
+          if (prefs.showMicroWidgets) {
+            DividerLine()
+            TogglePreferenceRow(
+              title = "Battery & Eco Toggle",
+              subtitle = "Live battery percent & one-tap Balanced / Eco switch",
+              checked = prefs.microWidgetBatteryEnabled,
+              testTag = "pref_micro_widget_battery",
+              onCheckedChange = onSetMicroWidgetBatteryEnabled
+            )
+            DividerLine()
+            TogglePreferenceRow(
+              title = "Today's Agenda",
+              subtitle = "Opt-in next event preview from your local Calendar",
+              checked = prefs.microWidgetAgendaEnabled,
+              testTag = "pref_micro_widget_agenda",
+              onCheckedChange = onSetMicroWidgetAgendaEnabled
+            )
+            DividerLine()
+            TogglePreferenceRow(
+              title = "Quick Notes",
+              subtitle = "Pinned offline thought or checklist right on Home",
+              checked = prefs.microWidgetNotesEnabled,
+              testTag = "pref_micro_widget_notes",
+              onCheckedChange = onSetMicroWidgetNotesEnabled
+            )
+          }
+        }
+
+        // MEDIA & MUSIC (Home Screen Only)
         SectionBlock(title = "Media & Music") {
           NavigationPreferenceRow(
             title = "Music Notification Access",
             subtitle = if (uiState.isMediaListenerEnabled) {
-              "Active — detects playing media only (calls & messages ignored)"
+              "Active — detects playing media on Home only (calls & messages ignored)"
             } else {
-              "Off — tap to review privacy disclosure & enable playback banner"
+              "Off — tap to review privacy disclosure & enable Home music banner"
             },
             testTag = "settings_music_access_row",
             onClick = onOpenMusicAccessSetup
           )
           DividerLine()
           TogglePreferenceRow(
-            title = "Music Banner",
-            subtitle = "Shows obsidian frosted controller when music plays",
+            title = "Home Music Banner",
+            subtitle = "Liquid-glass playback pill on Home (tap album art to open player)",
             checked = prefs.musicBannerEnabled,
             testTag = "pref_music_banner_enabled",
             onCheckedChange = onSetMusicBannerEnabled
@@ -229,17 +319,9 @@ fun SettingsScreen(
             )
             DividerLine()
             TogglePreferenceRow(
-              title = "Show in App Drawer",
-              subtitle = "Display slim playback capsule above the app list",
-              checked = prefs.musicBannerShowInDrawer,
-              testTag = "pref_music_show_in_drawer",
-              onCheckedChange = onSetMusicBannerShowInDrawer
-            )
-            DividerLine()
-            TogglePreferenceRow(
               title = "Album Art Accent Glow",
               subtitle = if (prefs.effectiveLowEffects) {
-                "Paused while Low Power / Battery Saver is active"
+                "Paused while Eco / Battery Saver is active"
               } else {
                 "Subtle atmospheric tint extracted from current album art"
               },
@@ -421,25 +503,25 @@ fun SettingsScreen(
           DividerLine()
           TogglePreferenceRow(
             title = "Reduced Motion",
-            subtitle = if (prefs.isPowerSaver) {
-              "Managed by Low Power mode — transitions snapped"
+            subtitle = if (prefs.isEcoMode) {
+              "Managed by Eco mode — transitions snapped"
             } else {
               "Minimize transition animations"
             },
             checked = prefs.effectiveReducedMotion,
-            enabled = !prefs.isPowerSaver,
+            enabled = !prefs.isEcoMode,
             onCheckedChange = onSetReducedMotion
           )
           DividerLine()
           TogglePreferenceRow(
             title = "Low-Effects Mode",
-            subtitle = if (prefs.isPowerSaver) {
-              "Managed by Low Power mode — blur & shaders off"
+            subtitle = if (prefs.isEcoMode) {
+              "Managed by Eco mode — blur & shaders off"
             } else {
               "Disable wallpaper & focus blur for weaker devices"
             },
             checked = prefs.effectiveLowEffects,
-            enabled = !prefs.isPowerSaver,
+            enabled = !prefs.isEcoMode,
             onCheckedChange = onSetLowEffectsMode
           )
           DividerLine()

@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -44,6 +45,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +55,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -110,6 +113,7 @@ import com.example.data.apps.AppIndexHelper
 import com.example.data.apps.AppInfo
 import com.example.data.preferences.AlphabetFocusBlur
 import com.example.data.preferences.TypographyStyle
+import com.example.data.workspace.AppFolder
 import com.example.ui.DrawerRowItem
 import com.example.ui.LauncherUiState
 import com.example.ui.components.AlphabetRail
@@ -119,7 +123,6 @@ import com.example.ui.components.FloatingCircleButton
 import com.example.ui.components.GlassSurface
 import com.example.ui.components.LeftAlphabetEdgeSensor
 import com.example.ui.components.MistAppIcon
-import com.example.ui.components.MusicBanner
 import com.example.ui.components.rememberAlphabetRailController
 import com.example.ui.theme.EditorialDisplayFontFamily
 import com.example.ui.theme.EditorialSerifFontFamily
@@ -152,14 +155,8 @@ fun AppDrawerScreen(
   onLongPressApp: (AppInfo) -> Unit,
   onSearchActiveChange: (Boolean) -> Unit,
   onSearchQueryChange: (String) -> Unit,
+  onOpenFolder: (AppFolder) -> Unit = {},
   onCloseDrawer: () -> Unit,
-  onMediaTogglePlayPause: () -> Unit = {},
-  onMediaSkipPrevious: () -> Unit = {},
-  onMediaSkipNext: () -> Unit = {},
-  onMediaSeekTo: (Long) -> Unit = {},
-  onMediaSeekRelative: (Long) -> Unit = {},
-  onMediaVolumeChange: (Int) -> Unit = {},
-  onMediaOpenPlayer: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   val prefs = uiState.preferences
@@ -828,26 +825,61 @@ fun AppDrawerScreen(
               )
             }
 
-            if (prefs.musicBannerShowInDrawer) {
-              MusicBanner(
-                media = uiState.activeMedia,
-                musicBannerEnabled = prefs.musicBannerEnabled,
-                showWhenPaused = prefs.musicBannerShowWhenPaused,
-                accentGlowEnabled = prefs.musicBannerAccentGlow,
-                reducedMotion = effectiveReducedMotion,
-                lowPowerMode = effectiveLowEffects,
-                compactDrawerVariant = true,
-                onTogglePlayPause = onMediaTogglePlayPause,
-                onSkipPrevious = onMediaSkipPrevious,
-                onSkipNext = onMediaSkipNext,
-                onSeekTo = onMediaSeekTo,
-                onSeekRelative = onMediaSeekRelative,
-                onVolumeChange = onMediaVolumeChange,
-                onOpenPlayer = onMediaOpenPlayer,
+            if (prefs.showFoldersInDrawer && uiState.drawerFolders.isNotEmpty()) {
+              LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                   .fillMaxWidth()
-                  .padding(horizontal = 20.dp)
-              )
+                  .testTag("drawer_folder_chips_row")
+              ) {
+                items(items = uiState.drawerFolders, key = { it.id }) { folder ->
+                  val chipShape = RoundedCornerShape(14.dp)
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                      .heightIn(min = 48.dp)
+                      .clip(chipShape)
+                      .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = true, color = MistColors.PureWhite.copy(alpha = 0.25f)),
+                        role = Role.Button,
+                        onClick = {
+                          haptics.trigger(MistHapticEvent.TAP_LIGHT)
+                          onOpenFolder(folder)
+                        }
+                      )
+                      .padding(vertical = 5.dp)
+                      .testTag("drawer_folder_chip_${folder.id}")
+                  ) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
+                      modifier = Modifier
+                        .clip(chipShape)
+                        .background(if (effectiveLowEffects) Color(0xCC1C1E24) else Color(0x28FFFFFF))
+                        .border(0.75.dp, Color(0x3AFFFFFF), chipShape)
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                      Icon(
+                        imageVector = Icons.Outlined.Folder,
+                        contentDescription = null,
+                        tint = MistColors.OffWhite.copy(alpha = 0.9f),
+                        modifier = Modifier.size(14.dp)
+                      )
+                      Text(
+                        text = "${folder.name} · ${folder.appKeys.size}",
+                        fontFamily = FunctionalSansFontFamily,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        color = MistColors.OffWhite
+                      )
+                    }
+                  }
+                }
+              }
             }
           }
         }

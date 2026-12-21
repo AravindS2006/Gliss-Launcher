@@ -87,8 +87,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -108,13 +106,13 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /**
- * Gliss signature obsidian frosted-glass Music Banner & expandable Controller.
+ * Gliss Home-only obsidian liquid-glass Music Banner & expandable Controller.
  *
- * Visibility & battery rules:
- * - Rendered ONLY when [shouldShowMusicBanner] returns true (by default, strictly while music plays).
- * - Equalizer bar animation runs ONLY when playing AND neither reduced motion nor Low Power mode is active.
- * - Playback progress ticker runs every 1s ONLY while expanded, playing, and duration > 0ms.
+ * Interaction rules:
+ * - Tapping the album art, track title, or banner body directly opens the active music player app.
+ * - Tapping the dedicated chevron button expands/collapses the playback deck (seek bar, ±10s, volume).
  * - Horizontal drag skips Next/Previous with elastic resistance and tactile detents.
+ * - Zero idle wakeups: equalizer & progress ticker pause in Eco mode or whenever collapsed/paused.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -125,7 +123,6 @@ fun MusicBanner(
   accentGlowEnabled: Boolean,
   reducedMotion: Boolean,
   lowPowerMode: Boolean,
-  compactDrawerVariant: Boolean = false,
   initialExpanded: Boolean = false,
   onTogglePlayPause: () -> Unit,
   onSkipPrevious: () -> Unit,
@@ -164,15 +161,11 @@ fun MusicBanner(
   ) {
     val active = media ?: return@AnimatedVisibility
     Column(modifier = Modifier.fillMaxWidth()) {
-      if (compactDrawerVariant) {
-        Spacer(modifier = Modifier.height(8.dp))
-      }
       MusicBannerCard(
         media = active,
         accentGlowEnabled = accentGlowEnabled,
         reducedMotion = reducedMotion,
         lowPowerMode = lowPowerMode,
-        compactDrawerVariant = compactDrawerVariant,
         initialExpanded = initialExpanded,
         onTogglePlayPause = onTogglePlayPause,
         onSkipPrevious = onSkipPrevious,
@@ -182,11 +175,7 @@ fun MusicBanner(
         onVolumeChange = onVolumeChange,
         onOpenPlayer = onOpenPlayer
       )
-      if (compactDrawerVariant) {
-        Spacer(modifier = Modifier.height(2.dp))
-      } else {
-        Spacer(modifier = Modifier.height(16.dp))
-      }
+      Spacer(modifier = Modifier.height(14.dp))
     }
   }
 }
@@ -198,7 +187,6 @@ private fun MusicBannerCard(
   accentGlowEnabled: Boolean,
   reducedMotion: Boolean,
   lowPowerMode: Boolean,
-  compactDrawerVariant: Boolean,
   initialExpanded: Boolean,
   onTogglePlayPause: () -> Unit,
   onSkipPrevious: () -> Unit,
@@ -212,7 +200,7 @@ private fun MusicBannerCard(
   val density = LocalDensity.current
   val scope = rememberCoroutineScope()
 
-  var isExpanded by remember(compactDrawerVariant) { mutableStateOf(initialExpanded && !compactDrawerVariant) }
+  var isExpanded by remember { mutableStateOf(initialExpanded) }
   var isDraggingSeek by remember { mutableStateOf(false) }
   var dragSeekFraction by remember { mutableFloatStateOf(0f) }
   var volumeSliderValue by remember(media.volumePercent) { mutableFloatStateOf(media.volumePercent / 100f) }
@@ -256,8 +244,7 @@ private fun MusicBannerCard(
   val currentCanNext by rememberUpdatedState(media.canSkipNext)
   val currentCanPrev by rememberUpdatedState(media.canSkipPrev)
 
-  val cornerRadius = if (compactDrawerVariant) 18.dp else 22.dp
-  val cardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+  val cardShape = remember { RoundedCornerShape(22.dp) }
   val showAmbientGlow = accentGlowEnabled && !lowPowerMode && media.accentColorArgb != null
   val progressFraction = if (media.durationMs > 0L) {
     (livePositionMs.toFloat() / media.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -268,9 +255,9 @@ private fun MusicBannerCard(
   val borderBrush = remember(showAmbientGlow, animatedAccent) {
     Brush.linearGradient(
       colors = listOf(
-        if (showAmbientGlow) animatedAccent.copy(alpha = 0.44f) else MistColors.MediaCardBorder,
-        Color(0x1CFFFFFF),
-        Color(0x36FFFFFF)
+        if (showAmbientGlow) animatedAccent.copy(alpha = 0.50f) else MistColors.MediaCardBorder,
+        Color(0x1EFFFFFF),
+        Color(0x3CFFFFFF)
       )
     )
   }
@@ -278,33 +265,33 @@ private fun MusicBannerCard(
   val backgroundModifier = if (lowPowerMode) {
     Modifier
       .clip(cardShape)
-      .background(Color(0xDE14161B))
-      .border(0.75.dp, Color(0x36FFFFFF), cardShape)
+      .background(Color(0xE013151A))
+      .border(0.75.dp, Color(0x38FFFFFF), cardShape)
   } else {
     Modifier
       .clip(cardShape)
       .drawWithCache {
         val bodyBrush = Brush.verticalGradient(
           colors = listOf(
-            Color(0xD8222630),
-            Color(0xEA0F1116)
+            Color(0xDE222632),
+            Color(0xEE0E1016)
           )
         )
         val glowBrush = if (showAmbientGlow) {
           Brush.radialGradient(
             colors = listOf(
-              animatedAccent.copy(alpha = 0.28f),
-              animatedAccent.copy(alpha = 0.08f),
+              animatedAccent.copy(alpha = 0.30f),
+              animatedAccent.copy(alpha = 0.09f),
               Color.Transparent
             ),
-            center = Offset(size.width * 0.18f, size.height * 0.35f),
+            center = Offset(size.width * 0.16f, size.height * 0.35f),
             radius = (size.width * 0.72f).coerceAtLeast(120f)
           )
         } else {
           null
         }
         val topSheenBrush = Brush.verticalGradient(
-          colors = listOf(Color(0x20FFFFFF), Color.Transparent),
+          colors = listOf(Color(0x26FFFFFF), Color.Transparent),
           startY = 0f,
           endY = (size.height * 0.28f).coerceAtLeast(12f)
         )
@@ -320,25 +307,22 @@ private fun MusicBannerCard(
           )
         }
       }
-      .border(
-        width = 0.85.dp,
-        brush = borderBrush,
-        shape = cardShape
-      )
+      .border(width = 0.85.dp, brush = borderBrush, shape = cardShape)
   }
 
-  val rootTestTag = if (compactDrawerVariant) "music_banner_drawer_pill" else "music_banner"
   val toggleExpandAction = {
     haptics.trigger(MistHapticEvent.TAP_LIGHT)
     isExpanded = !isExpanded
+  }
+  val openPlayerAction = {
+    haptics.trigger(MistHapticEvent.CONFIRM)
+    onOpenPlayer()
   }
 
   Box(
     modifier = Modifier
       .fillMaxWidth()
-      .graphicsLayer {
-        translationX = swipeOffsetPx.value
-      }
+      .graphicsLayer { translationX = swipeOffsetPx.value }
       .pointerInput(swipeThresholdPx, maxDragPx) {
         detectHorizontalDragGestures(
           onHorizontalDrag = { change, dragAmount ->
@@ -372,135 +356,113 @@ private fun MusicBannerCard(
         )
       }
       .then(backgroundModifier)
-      .testTag(rootTestTag)
+      .testTag("music_banner")
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-      // Compact Playing Row
+      // Compact Playing Row — tapping album art / track info opens the player app directly!
       Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
           .fillMaxWidth()
-          .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = ripple(bounded = true, color = MistColors.PureWhite.copy(alpha = 0.16f)),
-            role = Role.Button,
-            onClick = {
-              if (compactDrawerVariant) {
-                isExpanded = !isExpanded
-                haptics.trigger(MistHapticEvent.TAP_LIGHT)
-              } else {
-                toggleExpandAction()
-              }
-            }
-          )
-          .padding(
-            start = if (compactDrawerVariant) 10.dp else 12.dp,
-            end = if (compactDrawerVariant) 6.dp else 8.dp,
-            top = if (compactDrawerVariant) 8.dp else 10.dp,
-            bottom = if (compactDrawerVariant) 8.dp else 10.dp
-          )
-          .testTag("music_banner_body")
+          .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
       ) {
-        // Album art tile with smooth crossfade on track changes
-        AlbumArtTile(
-          media = media,
-          size = if (compactDrawerVariant) 36.dp else 46.dp,
-          accentColor = animatedAccent,
-          reducedMotion = reducedMotion,
-          lowPowerMode = lowPowerMode
-        )
-
-        Spacer(modifier = Modifier.width(if (compactDrawerVariant) 10.dp else 12.dp))
-
-        // Track title, artist, source badge & live mini equalizer
-        Column(modifier = Modifier.weight(1f)) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            MiniEqualizerBars(
-              isPlaying = media.isPlaying,
-              animate = media.isPlaying && !reducedMotion && !lowPowerMode,
-              barColor = if (showAmbientGlow) animatedAccent else MistColors.OffWhite
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier
+            .weight(1f)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = ripple(bounded = true, color = MistColors.PureWhite.copy(alpha = 0.18f)),
+              role = Role.Button,
+              onClickLabel = stringResource(R.string.music_open_player),
+              onClick = openPlayerAction
             )
+            .padding(end = 6.dp)
+            .testTag("music_banner_body")
+        ) {
+          // Album art tile — also triggers player launch cleanly
+          AlbumArtTile(
+            media = media,
+            size = 46.dp,
+            accentColor = animatedAccent,
+            reducedMotion = reducedMotion,
+            lowPowerMode = lowPowerMode,
+            modifier = Modifier.testTag("music_banner_artwork")
+          )
+
+          Spacer(modifier = Modifier.width(11.dp))
+
+          // Track title, artist, source badge & live mini equalizer
+          Column(modifier = Modifier.weight(1f)) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+              MiniEqualizerBars(
+                isPlaying = media.isPlaying,
+                animate = media.isPlaying && !reducedMotion && !lowPowerMode,
+                barColor = if (showAmbientGlow) animatedAccent else MistColors.OffWhite
+              )
+              Text(
+                text = media.sourceBadge,
+                fontFamily = FunctionalSansFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 9.5.sp,
+                letterSpacing = 0.9.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                color = if (showAmbientGlow) {
+                  animatedAccent.copy(alpha = 0.94f)
+                } else {
+                  MistColors.MistGrey.copy(alpha = 0.85f)
+                }
+              )
+            }
+
+            Spacer(modifier = Modifier.height(1.dp))
+
+            val titleMarquee = if (media.isPlaying && !lowPowerMode && !reducedMotion) {
+              Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+            } else {
+              Modifier
+            }
             Text(
-              text = media.sourceBadge,
+              text = media.title,
               fontFamily = FunctionalSansFontFamily,
               fontWeight = FontWeight.SemiBold,
-              fontSize = 9.5.sp,
-              letterSpacing = 0.9.sp,
+              fontSize = 13.5.sp,
+              color = MistColors.PureWhite,
               maxLines = 1,
               softWrap = false,
               overflow = TextOverflow.Ellipsis,
-              color = if (showAmbientGlow) {
-                animatedAccent.copy(alpha = 0.92f)
-              } else {
-                MistColors.MistGrey.copy(alpha = 0.85f)
-              }
+              modifier = titleMarquee.testTag("music_banner_title")
             )
-          }
 
-          Spacer(modifier = Modifier.height(1.dp))
-
-          val titleMarquee = if (media.isPlaying && !lowPowerMode && !reducedMotion) {
-            Modifier.basicMarquee(iterations = Int.MAX_VALUE)
-          } else {
-            Modifier
-          }
-          Text(
-            text = media.title,
-            fontFamily = FunctionalSansFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = if (compactDrawerVariant) 13.sp else 14.sp,
-            color = MistColors.PureWhite,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = titleMarquee.testTag("music_banner_title")
-          )
-
-          val subtitle = buildString {
-            if (media.artist.isNotBlank()) append(media.artist)
-            if (media.album.isNotBlank() && !compactDrawerVariant && !isExpanded && media.artist.isBlank()) {
-              append(media.album)
+            val subtitle = buildString {
+              if (media.artist.isNotBlank()) append(media.artist)
+              if (media.album.isNotBlank() && !isExpanded && media.artist.isBlank()) {
+                append(media.album)
+              }
+            }
+            if (subtitle.isNotBlank()) {
+              Text(
+                text = subtitle,
+                fontFamily = FunctionalSansFontFamily,
+                fontSize = 11.5.sp,
+                color = MistColors.MistGrey.copy(alpha = 0.82f),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("music_banner_artist")
+              )
             }
           }
-          if (subtitle.isNotBlank()) {
-            Text(
-              text = subtitle,
-              fontFamily = FunctionalSansFontFamily,
-              fontSize = if (compactDrawerVariant) 11.sp else 11.5.sp,
-              color = MistColors.MistGrey.copy(alpha = 0.82f),
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.testTag("music_banner_artist")
-            )
-          }
         }
 
-        // Transport controls (strict 48.dp touch targets on every icon button)
-        if (!compactDrawerVariant) {
-          IconButton(
-            onClick = {
-              haptics.trigger(MistHapticEvent.TAP_LIGHT)
-              onSkipPrevious()
-            },
-            enabled = media.canSkipPrev,
-            modifier = Modifier
-              .size(48.dp)
-              .testTag("music_banner_prev")
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.SkipPrevious,
-              contentDescription = stringResource(R.string.music_cd_previous),
-              tint = if (media.canSkipPrev) MistColors.OffWhite else MistColors.FrostedGrey.copy(alpha = 0.45f),
-              modifier = Modifier.size(22.dp)
-            )
-          }
-        }
-
-        // Luminous circular Play / Pause hero button
+        // Luminous circular Play / Pause hero button (48dp touch target)
         Box(
           contentAlignment = Alignment.Center,
           modifier = Modifier
@@ -520,11 +482,9 @@ private fun MusicBannerCard(
           Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-              .size(if (compactDrawerVariant) 34.dp else 38.dp)
+              .size(38.dp)
               .clip(CircleShape)
-              .background(
-                if (media.isPlaying) MistColors.PureWhite else Color(0x36FFFFFF)
-              )
+              .background(if (media.isPlaying) MistColors.PureWhite else Color(0x36FFFFFF))
               .border(
                 width = 0.75.dp,
                 color = if (media.isPlaying) MistColors.PureWhite else Color(0x55FFFFFF),
@@ -537,11 +497,12 @@ private fun MusicBannerCard(
                 if (media.isPlaying) R.string.music_cd_pause else R.string.music_cd_play
               ),
               tint = if (media.isPlaying) MistColors.NearBlack else MistColors.PureWhite,
-              modifier = Modifier.size(if (compactDrawerVariant) 19.dp else 21.dp)
+              modifier = Modifier.size(20.dp)
             )
           }
         }
 
+        // Dedicated Next button (48dp touch target)
         IconButton(
           onClick = {
             haptics.trigger(MistHapticEvent.TAP_LIGHT)
@@ -556,7 +517,24 @@ private fun MusicBannerCard(
             imageVector = Icons.Rounded.SkipNext,
             contentDescription = stringResource(R.string.music_cd_next),
             tint = if (media.canSkipNext) MistColors.OffWhite else MistColors.FrostedGrey.copy(alpha = 0.45f),
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(21.dp)
+          )
+        }
+
+        // Dedicated expand/collapse chevron (48dp touch target)
+        IconButton(
+          onClick = toggleExpandAction,
+          modifier = Modifier
+            .size(48.dp)
+            .testTag("music_banner_expand_toggle")
+        ) {
+          Icon(
+            imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+            contentDescription = stringResource(
+              if (isExpanded) R.string.music_cd_collapse else R.string.music_cd_expand
+            ),
+            tint = MistColors.MistGrey,
+            modifier = Modifier.size(21.dp)
           )
         }
       }
@@ -580,7 +558,7 @@ private fun MusicBannerCard(
           HorizontalDivider(color = MistColors.HairlineDivider)
           Spacer(modifier = Modifier.height(8.dp))
 
-          // Progress scrubber & tabular timestamps
+          // Progress scrubber & timestamps
           if (media.durationMs > 0L) {
             val shownFraction = if (isDraggingSeek) dragSeekFraction else progressFraction
             val shownTimeMs = if (isDraggingSeek) {
@@ -630,8 +608,25 @@ private fun MusicBannerCard(
                 color = MistColors.MistGrey,
                 modifier = Modifier.testTag("music_banner_elapsed_time")
               )
-              if (media.canSeek) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+              Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                IconButton(
+                  onClick = {
+                    haptics.trigger(MistHapticEvent.TAP_LIGHT)
+                    onSkipPrevious()
+                  },
+                  enabled = media.canSkipPrev,
+                  modifier = Modifier
+                    .size(48.dp)
+                    .testTag("music_banner_prev")
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.SkipPrevious,
+                    contentDescription = stringResource(R.string.music_cd_previous),
+                    tint = if (media.canSkipPrev) MistColors.OffWhite else MistColors.FrostedGrey.copy(alpha = 0.45f),
+                    modifier = Modifier.size(20.dp)
+                  )
+                }
+                if (media.canSeek) {
                   IconButton(
                     onClick = {
                       haptics.trigger(MistHapticEvent.TAP_LIGHT)
@@ -674,6 +669,36 @@ private fun MusicBannerCard(
                 modifier = Modifier.testTag("music_banner_total_time")
               )
             }
+          } else {
+            // Fallback Prev button even when duration is unknown (live radio / stream)
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.Start
+            ) {
+              IconButton(
+                onClick = {
+                  haptics.trigger(MistHapticEvent.TAP_LIGHT)
+                  onSkipPrevious()
+                },
+                enabled = media.canSkipPrev,
+                modifier = Modifier
+                  .size(48.dp)
+                  .testTag("music_banner_prev")
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.SkipPrevious,
+                  contentDescription = stringResource(R.string.music_cd_previous),
+                  tint = if (media.canSkipPrev) MistColors.OffWhite else MistColors.FrostedGrey.copy(alpha = 0.45f),
+                  modifier = Modifier.size(20.dp)
+                )
+              }
+              Text(
+                text = stringResource(R.string.music_swipe_hint),
+                fontFamily = FunctionalSansFontFamily,
+                fontSize = 11.sp,
+                color = MistColors.FrostedGrey
+              )
+            }
           }
 
           // Media volume quick slider with tap-to-mute toggle
@@ -711,12 +736,8 @@ private fun MusicBannerCard(
             }
             Slider(
               value = volumeSliderValue,
-              onValueChange = { next ->
-                volumeSliderValue = next.coerceIn(0f, 1f)
-              },
-              onValueChangeFinished = {
-                onVolumeChange((volumeSliderValue * 100f).roundToInt())
-              },
+              onValueChange = { next -> volumeSliderValue = next.coerceIn(0f, 1f) },
+              onValueChangeFinished = { onVolumeChange((volumeSliderValue * 100f).roundToInt()) },
               colors = SliderDefaults.colors(
                 thumbColor = MistColors.OffWhite,
                 activeTrackColor = MistColors.OffWhite.copy(alpha = 0.88f),
@@ -739,7 +760,7 @@ private fun MusicBannerCard(
 
           Spacer(modifier = Modifier.height(6.dp))
 
-          // Footer: Open Player action + Collapse toggle
+          // Footer: Open Player action + Swipe hint
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -750,16 +771,13 @@ private fun MusicBannerCard(
               modifier = Modifier
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0x20FFFFFF))
-                .border(0.7.dp, Color(0x36FFFFFF), RoundedCornerShape(14.dp))
+                .background(Color(0x24FFFFFF))
+                .border(0.7.dp, Color(0x3EFFFFFF), RoundedCornerShape(14.dp))
                 .clickable(
                   interactionSource = remember { MutableInteractionSource() },
                   indication = ripple(bounded = true, color = MistColors.PureWhite),
                   role = Role.Button,
-                  onClick = {
-                    haptics.trigger(MistHapticEvent.CONFIRM)
-                    onOpenPlayer()
-                  }
+                  onClick = openPlayerAction
                 )
                 .padding(horizontal = 14.dp, vertical = 8.dp)
                 .testTag("music_banner_open_app")
@@ -772,61 +790,24 @@ private fun MusicBannerCard(
               )
               Spacer(modifier = Modifier.width(6.dp))
               Text(
-                text = stringResource(R.string.music_open_player),
+                text = "Open ${media.appLabel}",
                 fontFamily = FunctionalSansFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = MistColors.PureWhite
               )
             }
-
-            if (compactDrawerVariant) {
-              IconButton(
-                onClick = {
-                  haptics.trigger(MistHapticEvent.TAP_LIGHT)
-                  onSkipPrevious()
-                },
-                enabled = media.canSkipPrev,
-                modifier = Modifier
-                  .size(48.dp)
-                  .testTag("music_banner_drawer_prev")
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.SkipPrevious,
-                  contentDescription = stringResource(R.string.music_cd_previous),
-                  tint = MistColors.OffWhite,
-                  modifier = Modifier.size(20.dp)
-                )
-              }
-            } else {
-              Text(
-                text = stringResource(R.string.music_swipe_hint),
-                fontFamily = FunctionalSansFontFamily,
-                fontSize = 10.5.sp,
-                color = MistColors.FrostedGrey.copy(alpha = 0.72f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                  .weight(1f)
-                  .padding(horizontal = 10.dp)
-              )
-            }
-
-            IconButton(
-              onClick = toggleExpandAction,
-              modifier = Modifier
-                .size(48.dp)
-                .testTag("music_banner_expand_toggle")
-            ) {
-              Icon(
-                imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                contentDescription = stringResource(
-                  if (isExpanded) R.string.music_cd_collapse else R.string.music_cd_expand
-                ),
-                tint = MistColors.MistGrey,
-                modifier = Modifier.size(22.dp)
-              )
-            }
+            Text(
+              text = stringResource(R.string.music_swipe_hint),
+              fontFamily = FunctionalSansFontFamily,
+              fontSize = 10.5.sp,
+              color = MistColors.FrostedGrey.copy(alpha = 0.72f),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.padding(start = 10.dp)
+            )
           }
         }
       }
@@ -837,15 +818,15 @@ private fun MusicBannerCard(
           modifier = Modifier
             .fillMaxWidth()
             .height(2.dp)
-            .background(Color(0x16FFFFFF))
+            .background(Color(0x18FFFFFF))
         ) {
           Box(
             modifier = Modifier
               .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
               .height(2.dp)
               .background(
-                if (showAmbientGlow) animatedAccent.copy(alpha = 0.90f)
-                else MistColors.OffWhite.copy(alpha = 0.78f)
+                if (showAmbientGlow) animatedAccent.copy(alpha = 0.92f)
+                else MistColors.OffWhite.copy(alpha = 0.80f)
               )
           )
         }
@@ -860,12 +841,13 @@ private fun AlbumArtTile(
   size: Dp,
   accentColor: Color,
   reducedMotion: Boolean,
-  lowPowerMode: Boolean
+  lowPowerMode: Boolean,
+  modifier: Modifier = Modifier
 ) {
   val artShape = remember { RoundedCornerShape(12.dp) }
   Box(
     contentAlignment = Alignment.Center,
-    modifier = Modifier
+    modifier = modifier
       .size(size)
       .clip(artShape)
       .background(
@@ -880,7 +862,7 @@ private fun AlbumArtTile(
           )
         }
       )
-      .border(0.7.dp, Color(0x36FFFFFF), artShape)
+      .border(0.75.dp, Color(0x40FFFFFF), artShape)
   ) {
     AnimatedContent(
       targetState = media.artwork,

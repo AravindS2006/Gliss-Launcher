@@ -40,8 +40,11 @@ class ExampleRobolectricTest {
     val internalCorePermission = "${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     val requested = pkgInfo.requestedPermissions?.toList().orEmpty()
       .filterNot { it == internalCorePermission }
-    assertTrue("Expected zero manifest <uses-permission> declarations, found: $requested", requested.isEmpty())
-    assertFalse(requested.any { it.startsWith("android.permission.") })
+    assertEquals(
+      "Expected only optional opt-in READ_CALENDAR permission, found: $requested",
+      listOf(android.Manifest.permission.READ_CALENDAR),
+      requested
+    )
     assertFalse(requested.contains(android.Manifest.permission.WRITE_SETTINGS))
     assertFalse(requested.contains(android.Manifest.permission.REQUEST_DELETE_PACKAGES))
     assertFalse(requested.contains(android.Manifest.permission.INTERNET))

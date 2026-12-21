@@ -224,13 +224,19 @@ class AppRepository(
           val label = info.label?.toString()?.trim().takeUnless { it.isNullOrEmpty() }
             ?: component.packageName
           val isSystem = (info.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+          val appCategory = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            info.applicationInfo.category
+          } else {
+            -1
+          }
           AppInfo(
             label = label,
             packageName = component.packageName,
             activityName = component.className,
             componentKey = "${component.packageName}/${component.className}",
             sectionChar = AppIndexHelper.computeSectionChar(label, locale),
-            isSystemApp = isSystem
+            isSystemApp = isSystem,
+            category = appCategory
           )
         }.getOrNull()
       }
@@ -253,13 +259,19 @@ class AppRepository(
           val label = ri.loadLabel(pm)?.toString()?.trim().takeUnless { it.isNullOrEmpty() }
             ?: ai.packageName
           val appFlags = ai.applicationInfo?.flags ?: 0
+          val appCategory = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ai.applicationInfo?.category ?: -1
+          } else {
+            -1
+          }
           AppInfo(
             label = label,
             packageName = ai.packageName,
             activityName = ai.name,
             componentKey = "${ai.packageName}/${ai.name}",
             sectionChar = AppIndexHelper.computeSectionChar(label, locale),
-            isSystemApp = (appFlags and ApplicationInfo.FLAG_SYSTEM) != 0
+            isSystemApp = (appFlags and ApplicationInfo.FLAG_SYSTEM) != 0,
+            category = appCategory
           )
         }.getOrNull()
       }

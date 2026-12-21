@@ -10,9 +10,14 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
+import com.example.data.workspace.AppFolder
+import com.example.data.workspace.QuickNote
+import com.example.data.workspace.WorkspaceCodec
+import com.example.data.workspace.todayDateKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -76,9 +81,25 @@ class PreferencesRepository(private val context: Context) {
     val QUICK_ACTIONS_DISCOVERED = booleanPreferencesKey("quick_actions_discovered")
     val FAVORITES_SEEDED = booleanPreferencesKey("favorites_seeded")
     val MUSIC_BANNER_ENABLED = booleanPreferencesKey("music_banner_enabled")
-    val MUSIC_BANNER_SHOW_IN_DRAWER = booleanPreferencesKey("music_banner_show_in_drawer")
     val MUSIC_BANNER_SHOW_WHEN_PAUSED = booleanPreferencesKey("music_banner_show_when_paused")
     val MUSIC_BANNER_ACCENT_GLOW = booleanPreferencesKey("music_banner_accent_glow")
+    // Micro-Widgets
+    val SHOW_MICRO_WIDGETS = booleanPreferencesKey("show_micro_widgets")
+    val MICRO_WIDGET_BATTERY = booleanPreferencesKey("micro_widget_battery")
+    val MICRO_WIDGET_AGENDA = booleanPreferencesKey("micro_widget_agenda")
+    val MICRO_WIDGET_NOTES = booleanPreferencesKey("micro_widget_notes")
+    val AGENDA_CALENDAR_OPT_IN = booleanPreferencesKey("agenda_calendar_opt_in")
+    // Folders & Notes
+    val FOLDERS_JSON = stringPreferencesKey("folders_json")
+    val SHOW_FOLDERS_IN_DRAWER = booleanPreferencesKey("show_folders_in_drawer")
+    val QUICK_NOTES_JSON = stringPreferencesKey("quick_notes_json")
+    // Focus Pause & Guardrails
+    val GUARDED_APP_KEYS = stringSetPreferencesKey("guarded_app_keys")
+    val FOCUS_PAUSE_SECONDS = intPreferencesKey("focus_pause_seconds")
+    val FOCUS_GRACE_MINUTES = intPreferencesKey("focus_grace_minutes")
+    val FOCUS_SESSION_END_MS = longPreferencesKey("focus_session_end_ms")
+    val FOCUS_SESSION_DURATION_MIN = intPreferencesKey("focus_session_duration_min")
+    val MINDFUL_STATS_JSON = stringPreferencesKey("mindful_stats_json")
   }
 
   val preferences: Flow<LauncherPreferences> = dataStore.data
@@ -90,53 +111,74 @@ class PreferencesRepository(private val context: Context) {
       }
     }
     .map { prefs ->
-    val orderedFavorites = decodeOrderedKeys(prefs[Keys.FAVORITE_KEYS_ORDERED])
-    val orderedRecents = decodeOrderedKeys(prefs[Keys.RECENT_KEYS_ORDERED]).take(MAX_RECENT_APPS)
+      val orderedFavorites = decodeOrderedKeys(prefs[Keys.FAVORITE_KEYS_ORDERED])
+      val orderedRecents = decodeOrderedKeys(prefs[Keys.RECENT_KEYS_ORDERED]).take(MAX_RECENT_APPS)
 
-    LauncherPreferences(
-      favoriteKeys = orderedFavorites,
-      recentKeys = orderedRecents,
-      homeShortcutLimit = (prefs[Keys.HOME_SHORTCUT_LIMIT] ?: 6).coerceIn(4, 7),
-      hiddenKeys = prefs[Keys.HIDDEN_KEYS] ?: emptySet(),
-      customWallpaperPath = prefs[Keys.CUSTOM_WALLPAPER_PATH]?.takeIf { it.isNotBlank() },
-      useSystemWallpaper = prefs[Keys.USE_SYSTEM_WALLPAPER] ?: false,
-      grayscaleWallpaper = prefs[Keys.GRAYSCALE_WALLPAPER] ?: true,
-      wallpaperDarkening = (prefs[Keys.WALLPAPER_DARKENING] ?: 0.14f).coerceIn(0f, 0.85f),
-      drawerBlurIntensity = (prefs[Keys.DRAWER_BLUR_INTENSITY] ?: 0.78f).coerceIn(0f, 1f),
-      iconStyle = parseEnum(prefs[Keys.ICON_STYLE], IconStyle.PURE_MONO),
-      iconSize = parseEnum(prefs[Keys.ICON_SIZE], IconSize.COMPACT),
-      typographyStyle = parseEnum(prefs[Keys.TYPOGRAPHY_STYLE], TypographyStyle.CLEAN_SANS),
-      showClock = prefs[Keys.SHOW_CLOCK] ?: true,
-      showDate = prefs[Keys.SHOW_DATE] ?: true,
-      showHomeLabels = prefs[Keys.SHOW_HOME_LABELS] ?: false,
-      showAlphabetIndex = prefs[Keys.SHOW_ALPHABET_INDEX] ?: true,
-      showLeftHiddenAlphabet = prefs[Keys.SHOW_LEFT_HIDDEN_ALPHABET] ?: true,
-      alphabetFocusBlur = parseEnum(prefs[Keys.ALPHABET_FOCUS_BLUR], AlphabetFocusBlur.FROSTED),
-      homeAlphabetVisibility = parseEnum(
-        prefs[Keys.HOME_ALPHABET_VISIBILITY],
-        HomeAlphabetVisibility.VISIBLE
-      ).let { if (it == HomeAlphabetVisibility.OFF) HomeAlphabetVisibility.VISIBLE else it },
-      swipeUpOpensDrawer = prefs[Keys.SWIPE_UP_OPENS_DRAWER] ?: false,
-      showDrawerTopSearchBar = prefs[Keys.SHOW_DRAWER_TOP_SEARCH_BAR] ?: true,
-      searchAutoFocusKeyboard = prefs[Keys.SEARCH_AUTO_FOCUS_KEYBOARD] ?: true,
-      performanceProfile = parseEnum(prefs[Keys.PERFORMANCE_PROFILE], PerformanceProfile.ULTRA_SMOOTH),
-      reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
-      lowEffectsMode = prefs[Keys.LOW_EFFECTS_MODE] ?: false,
-      hapticFeedback = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
-      hapticProfile = parseEnum(prefs[Keys.HAPTIC_PROFILE], HapticProfile.BALANCED),
-      quickActionMode = parseEnum(prefs[Keys.QUICK_ACTION_MODE], QuickActionMode.LOCK_SCREEN),
-      lockAppComponentKey = prefs[Keys.LOCK_APP_COMPONENT_KEY]?.takeIf { it.isNotBlank() },
-      accessibilityLockDeclined = prefs[Keys.ACCESSIBILITY_LOCK_DECLINED] ?: false,
-      setupCompleted = prefs[Keys.SETUP_COMPLETED] ?: false,
-      onboardingDismissed = prefs[Keys.ONBOARDING_DISMISSED] ?: false,
-      walkthroughCompleted = prefs[Keys.WALKTHROUGH_COMPLETED] ?: false,
-      quickActionsDiscovered = prefs[Keys.QUICK_ACTIONS_DISCOVERED] ?: false,
-      favoritesSeeded = prefs[Keys.FAVORITES_SEEDED] ?: false,
-      musicBannerEnabled = prefs[Keys.MUSIC_BANNER_ENABLED] ?: true,
-      musicBannerShowInDrawer = prefs[Keys.MUSIC_BANNER_SHOW_IN_DRAWER] ?: true,
-      musicBannerShowWhenPaused = prefs[Keys.MUSIC_BANNER_SHOW_WHEN_PAUSED] ?: false,
-      musicBannerAccentGlow = prefs[Keys.MUSIC_BANNER_ACCENT_GLOW] ?: true
-    )
+      LauncherPreferences(
+        favoriteKeys = orderedFavorites,
+        recentKeys = orderedRecents,
+        homeShortcutLimit = (prefs[Keys.HOME_SHORTCUT_LIMIT] ?: 6).coerceIn(4, 7),
+        hiddenKeys = prefs[Keys.HIDDEN_KEYS] ?: emptySet(),
+        customWallpaperPath = prefs[Keys.CUSTOM_WALLPAPER_PATH]?.takeIf { it.isNotBlank() },
+        useSystemWallpaper = prefs[Keys.USE_SYSTEM_WALLPAPER] ?: false,
+        grayscaleWallpaper = prefs[Keys.GRAYSCALE_WALLPAPER] ?: true,
+        wallpaperDarkening = (prefs[Keys.WALLPAPER_DARKENING] ?: 0.14f).coerceIn(0f, 0.85f),
+        drawerBlurIntensity = (prefs[Keys.DRAWER_BLUR_INTENSITY] ?: 0.78f).coerceIn(0f, 1f),
+        iconStyle = parseEnum(prefs[Keys.ICON_STYLE], IconStyle.PURE_MONO),
+        iconSize = parseEnum(prefs[Keys.ICON_SIZE], IconSize.COMPACT),
+        typographyStyle = parseEnum(prefs[Keys.TYPOGRAPHY_STYLE], TypographyStyle.CLEAN_SANS),
+        showClock = prefs[Keys.SHOW_CLOCK] ?: true,
+        showDate = prefs[Keys.SHOW_DATE] ?: true,
+        showHomeLabels = prefs[Keys.SHOW_HOME_LABELS] ?: false,
+        showAlphabetIndex = prefs[Keys.SHOW_ALPHABET_INDEX] ?: true,
+        showLeftHiddenAlphabet = prefs[Keys.SHOW_LEFT_HIDDEN_ALPHABET] ?: true,
+        alphabetFocusBlur = parseEnum(prefs[Keys.ALPHABET_FOCUS_BLUR], AlphabetFocusBlur.FROSTED),
+        homeAlphabetVisibility = parseEnum(
+          prefs[Keys.HOME_ALPHABET_VISIBILITY],
+          HomeAlphabetVisibility.VISIBLE
+        ).let { if (it == HomeAlphabetVisibility.OFF) HomeAlphabetVisibility.VISIBLE else it },
+        swipeUpOpensDrawer = prefs[Keys.SWIPE_UP_OPENS_DRAWER] ?: false,
+        showDrawerTopSearchBar = prefs[Keys.SHOW_DRAWER_TOP_SEARCH_BAR] ?: true,
+        searchAutoFocusKeyboard = prefs[Keys.SEARCH_AUTO_FOCUS_KEYBOARD] ?: true,
+        performanceProfile = parsePerformanceProfile(prefs[Keys.PERFORMANCE_PROFILE]),
+        reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+        lowEffectsMode = prefs[Keys.LOW_EFFECTS_MODE] ?: false,
+        hapticFeedback = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
+        hapticProfile = parseEnum(prefs[Keys.HAPTIC_PROFILE], HapticProfile.BALANCED),
+        quickActionMode = parseEnum(prefs[Keys.QUICK_ACTION_MODE], QuickActionMode.LOCK_SCREEN),
+        lockAppComponentKey = prefs[Keys.LOCK_APP_COMPONENT_KEY]?.takeIf { it.isNotBlank() },
+        accessibilityLockDeclined = prefs[Keys.ACCESSIBILITY_LOCK_DECLINED] ?: false,
+        setupCompleted = prefs[Keys.SETUP_COMPLETED] ?: false,
+        onboardingDismissed = prefs[Keys.ONBOARDING_DISMISSED] ?: false,
+        walkthroughCompleted = prefs[Keys.WALKTHROUGH_COMPLETED] ?: false,
+        quickActionsDiscovered = prefs[Keys.QUICK_ACTIONS_DISCOVERED] ?: false,
+        favoritesSeeded = prefs[Keys.FAVORITES_SEEDED] ?: false,
+        musicBannerEnabled = prefs[Keys.MUSIC_BANNER_ENABLED] ?: true,
+        musicBannerShowWhenPaused = prefs[Keys.MUSIC_BANNER_SHOW_WHEN_PAUSED] ?: false,
+        musicBannerAccentGlow = prefs[Keys.MUSIC_BANNER_ACCENT_GLOW] ?: true,
+        showMicroWidgets = prefs[Keys.SHOW_MICRO_WIDGETS] ?: true,
+        microWidgetBatteryEnabled = prefs[Keys.MICRO_WIDGET_BATTERY] ?: true,
+        microWidgetAgendaEnabled = prefs[Keys.MICRO_WIDGET_AGENDA] ?: true,
+        microWidgetNotesEnabled = prefs[Keys.MICRO_WIDGET_NOTES] ?: true,
+        agendaCalendarOptIn = prefs[Keys.AGENDA_CALENDAR_OPT_IN] ?: false,
+        folders = WorkspaceCodec.decodeFolders(prefs[Keys.FOLDERS_JSON]),
+        showFoldersInDrawer = prefs[Keys.SHOW_FOLDERS_IN_DRAWER] ?: true,
+        quickNotes = WorkspaceCodec.decodeNotes(prefs[Keys.QUICK_NOTES_JSON]),
+        guardedAppKeys = prefs[Keys.GUARDED_APP_KEYS] ?: emptySet(),
+        focusPauseSeconds = (prefs[Keys.FOCUS_PAUSE_SECONDS] ?: 8).coerceIn(5, 15),
+        focusGraceMinutes = (prefs[Keys.FOCUS_GRACE_MINUTES] ?: 5).coerceIn(5, 15),
+        focusSessionEndEpochMs = prefs[Keys.FOCUS_SESSION_END_MS] ?: 0L,
+        focusSessionDurationMinutes = prefs[Keys.FOCUS_SESSION_DURATION_MIN] ?: 0,
+        dailyMindfulStats = WorkspaceCodec.decodeMindfulStats(prefs[Keys.MINDFUL_STATS_JSON])
+      )
+    }
+
+  private fun parsePerformanceProfile(raw: String?): PerformanceProfile {
+    return when (raw) {
+      "POWER_SAVER", "ECO" -> PerformanceProfile.ECO
+      "ULTRA_SMOOTH", "BALANCED", null, "" -> PerformanceProfile.BALANCED
+      else -> parseEnum(raw, PerformanceProfile.BALANCED)
+    }
   }
 
   suspend fun updateFavorites(favoriteKeys: List<String>, markSeeded: Boolean = true) {
@@ -148,7 +190,6 @@ class PreferencesRepository(private val context: Context) {
     }
   }
 
-  /** Atomically adds/removes [componentKey] from the ordered favorites inside a single DataStore transaction. */
   suspend fun toggleFavorite(componentKey: String) {
     dataStore.edit { prefs ->
       val current = decodeOrderedKeys(prefs[Keys.FAVORITE_KEYS_ORDERED]).toMutableList()
@@ -158,11 +199,6 @@ class PreferencesRepository(private val context: Context) {
     }
   }
 
-  /**
-   * Atomically moves [componentKey] by [delta] positions within the ordered favorites. Positions are counted
-   * among favorites that are currently shown (hidden apps and keys in [skipKeys] are stepped over), so each
-   * move always produces a visible change.
-   */
   suspend fun moveFavorite(componentKey: String, delta: Int, skipKeys: Set<String> = emptySet()) {
     dataStore.edit { prefs ->
       val current = decodeOrderedKeys(prefs[Keys.FAVORITE_KEYS_ORDERED]).toMutableList()
@@ -180,7 +216,6 @@ class PreferencesRepository(private val context: Context) {
     }
   }
 
-  /** Atomically hides or un-hides [componentKey]. */
   suspend fun toggleHidden(componentKey: String) {
     dataStore.edit { prefs ->
       val hidden = (prefs[Keys.HIDDEN_KEYS] ?: emptySet()).toMutableSet()
@@ -189,10 +224,6 @@ class PreferencesRepository(private val context: Context) {
     }
   }
 
-  /**
-   * Records [componentKey] as the most recently launched app (MRU order, deduplicated, capped at [MAX_RECENT_APPS])
-   * to support ACT-R recency recall at the top of the App Drawer.
-   */
   suspend fun recordRecentLaunch(componentKey: String) {
     if (componentKey.isBlank()) return
     dataStore.edit { prefs ->
@@ -207,22 +238,166 @@ class PreferencesRepository(private val context: Context) {
     }
   }
 
+  // --- Folders ---
+  suspend fun saveFolder(folder: AppFolder) {
+    dataStore.edit { prefs ->
+      val current = WorkspaceCodec.decodeFolders(prefs[Keys.FOLDERS_JSON]).toMutableList()
+      val idx = current.indexOfFirst { it.id == folder.id }
+      if (idx >= 0) {
+        current[idx] = folder
+      } else if (current.size < WorkspaceCodec.MAX_FOLDERS) {
+        current.add(folder)
+      }
+      prefs[Keys.FOLDERS_JSON] = WorkspaceCodec.encodeFolders(current)
+    }
+  }
+
+  suspend fun deleteFolder(folderId: String) {
+    dataStore.edit { prefs ->
+      val current = WorkspaceCodec.decodeFolders(prefs[Keys.FOLDERS_JSON])
+        .filterNot { it.id == folderId }
+      prefs[Keys.FOLDERS_JSON] = WorkspaceCodec.encodeFolders(current)
+    }
+  }
+
+  suspend fun toggleAppInFolder(folderId: String, appComponentKey: String) {
+    dataStore.edit { prefs ->
+      val current = WorkspaceCodec.decodeFolders(prefs[Keys.FOLDERS_JSON]).toMutableList()
+      val idx = current.indexOfFirst { it.id == folderId }
+      if (idx < 0) return@edit
+      val folder = current[idx]
+      val apps = folder.appKeys.toMutableList()
+      if (!apps.remove(appComponentKey)) apps.add(appComponentKey)
+      current[idx] = folder.copy(appKeys = apps)
+      prefs[Keys.FOLDERS_JSON] = WorkspaceCodec.encodeFolders(current)
+    }
+  }
+
+  suspend fun setShowFoldersInDrawer(show: Boolean) {
+    dataStore.edit { it[Keys.SHOW_FOLDERS_IN_DRAWER] = show }
+  }
+
+  // --- Quick Notes ---
+  suspend fun upsertNote(note: QuickNote) {
+    dataStore.edit { prefs ->
+      val current = WorkspaceCodec.decodeNotes(prefs[Keys.QUICK_NOTES_JSON]).toMutableList()
+      // When pinning a note, keep only one pinned headline note for calm Home clarity
+      val normalized = if (note.isPinned) {
+        current.map { if (it.id != note.id) it.copy(isPinned = false) else it }.toMutableList()
+      } else {
+        current
+      }
+      val idx = normalized.indexOfFirst { it.id == note.id }
+      if (idx >= 0) {
+        normalized[idx] = note
+      } else {
+        normalized.add(0, note)
+      }
+      prefs[Keys.QUICK_NOTES_JSON] = WorkspaceCodec.encodeNotes(normalized)
+    }
+  }
+
+  suspend fun deleteNote(noteId: String) {
+    dataStore.edit { prefs ->
+      val updated = WorkspaceCodec.decodeNotes(prefs[Keys.QUICK_NOTES_JSON])
+        .filterNot { it.id == noteId }
+      prefs[Keys.QUICK_NOTES_JSON] = WorkspaceCodec.encodeNotes(updated)
+    }
+  }
+
+  // --- Micro-Widgets ---
+  suspend fun setShowMicroWidgets(enabled: Boolean) {
+    dataStore.edit { it[Keys.SHOW_MICRO_WIDGETS] = enabled }
+  }
+
+  suspend fun setMicroWidgetBatteryEnabled(enabled: Boolean) {
+    dataStore.edit { it[Keys.MICRO_WIDGET_BATTERY] = enabled }
+  }
+
+  suspend fun setMicroWidgetAgendaEnabled(enabled: Boolean) {
+    dataStore.edit { it[Keys.MICRO_WIDGET_AGENDA] = enabled }
+  }
+
+  suspend fun setMicroWidgetNotesEnabled(enabled: Boolean) {
+    dataStore.edit { it[Keys.MICRO_WIDGET_NOTES] = enabled }
+  }
+
+  suspend fun setAgendaCalendarOptIn(optIn: Boolean) {
+    dataStore.edit { it[Keys.AGENDA_CALENDAR_OPT_IN] = optIn }
+  }
+
+  // --- Focus Pause & Mindful Guardrails ---
+  suspend fun toggleGuardedApp(componentKey: String) {
+    dataStore.edit { prefs ->
+      val current = (prefs[Keys.GUARDED_APP_KEYS] ?: emptySet()).toMutableSet()
+      if (!current.remove(componentKey)) current.add(componentKey)
+      prefs[Keys.GUARDED_APP_KEYS] = current
+    }
+  }
+
+  suspend fun setFocusPauseSeconds(seconds: Int) {
+    dataStore.edit { it[Keys.FOCUS_PAUSE_SECONDS] = seconds.coerceIn(5, 15) }
+  }
+
+  suspend fun setFocusGraceMinutes(minutes: Int) {
+    dataStore.edit { it[Keys.FOCUS_GRACE_MINUTES] = minutes.coerceIn(5, 15) }
+  }
+
+  suspend fun startFocusSession(durationMinutes: Int, nowEpochMs: Long = System.currentTimeMillis()) {
+    val safeMin = durationMinutes.coerceIn(1, 180)
+    dataStore.edit { prefs ->
+      prefs[Keys.FOCUS_SESSION_END_MS] = nowEpochMs + safeMin * 60_000L
+      prefs[Keys.FOCUS_SESSION_DURATION_MIN] = safeMin
+    }
+  }
+
+  suspend fun endFocusSession(recordCompletedMinutes: Int = 0) {
+    dataStore.edit { prefs ->
+      prefs[Keys.FOCUS_SESSION_END_MS] = 0L
+      prefs[Keys.FOCUS_SESSION_DURATION_MIN] = 0
+      if (recordCompletedMinutes > 0) {
+        val today = todayDateKey()
+        val stats = WorkspaceCodec.decodeMindfulStats(prefs[Keys.MINDFUL_STATS_JSON], today)
+        prefs[Keys.MINDFUL_STATS_JSON] = WorkspaceCodec.encodeMindfulStats(
+          stats.copy(focusMinutesCompleted = stats.focusMinutesCompleted + recordCompletedMinutes)
+        )
+      }
+    }
+  }
+
+  suspend fun recordGuardedAppOpen(componentKey: String) {
+    dataStore.edit { prefs ->
+      val today = todayDateKey()
+      val stats = WorkspaceCodec.decodeMindfulStats(prefs[Keys.MINDFUL_STATS_JSON], today)
+      val nextMap = stats.opensByApp.toMutableMap()
+      nextMap[componentKey] = (nextMap[componentKey] ?: 0) + 1
+      prefs[Keys.MINDFUL_STATS_JSON] = WorkspaceCodec.encodeMindfulStats(
+        stats.copy(opensByApp = nextMap)
+      )
+    }
+  }
+
+  suspend fun recordPauseHonored() {
+    dataStore.edit { prefs ->
+      val today = todayDateKey()
+      val stats = WorkspaceCodec.decodeMindfulStats(prefs[Keys.MINDFUL_STATS_JSON], today)
+      prefs[Keys.MINDFUL_STATS_JSON] = WorkspaceCodec.encodeMindfulStats(
+        stats.copy(pausesHonored = stats.pausesHonored + 1)
+      )
+    }
+  }
+
   private fun decodeOrderedKeys(raw: String?): List<String> =
     raw?.split("|")?.filter { it.isNotBlank() } ?: emptyList()
 
   suspend fun setHiddenKeys(hiddenKeys: Set<String>) {
-    dataStore.edit { prefs ->
-      prefs[Keys.HIDDEN_KEYS] = hiddenKeys
-    }
+    dataStore.edit { prefs -> prefs[Keys.HIDDEN_KEYS] = hiddenKeys }
   }
 
   suspend fun setCustomWallpaperPath(path: String?) {
     dataStore.edit { prefs ->
-      if (path.isNullOrBlank()) {
-        prefs.remove(Keys.CUSTOM_WALLPAPER_PATH)
-      } else {
-        prefs[Keys.CUSTOM_WALLPAPER_PATH] = path
-      }
+      if (path.isNullOrBlank()) prefs.remove(Keys.CUSTOM_WALLPAPER_PATH)
+      else prefs[Keys.CUSTOM_WALLPAPER_PATH] = path
     }
   }
 
@@ -324,11 +499,8 @@ class PreferencesRepository(private val context: Context) {
 
   suspend fun setLockAppComponentKey(componentKey: String?) {
     dataStore.edit { prefs ->
-      if (componentKey.isNullOrBlank()) {
-        prefs.remove(Keys.LOCK_APP_COMPONENT_KEY)
-      } else {
-        prefs[Keys.LOCK_APP_COMPONENT_KEY] = componentKey
-      }
+      if (componentKey.isNullOrBlank()) prefs.remove(Keys.LOCK_APP_COMPONENT_KEY)
+      else prefs[Keys.LOCK_APP_COMPONENT_KEY] = componentKey
     }
   }
 
@@ -354,10 +526,6 @@ class PreferencesRepository(private val context: Context) {
 
   suspend fun setMusicBannerEnabled(enabled: Boolean) {
     dataStore.edit { it[Keys.MUSIC_BANNER_ENABLED] = enabled }
-  }
-
-  suspend fun setMusicBannerShowInDrawer(enabled: Boolean) {
-    dataStore.edit { it[Keys.MUSIC_BANNER_SHOW_IN_DRAWER] = enabled }
   }
 
   suspend fun setMusicBannerShowWhenPaused(enabled: Boolean) {

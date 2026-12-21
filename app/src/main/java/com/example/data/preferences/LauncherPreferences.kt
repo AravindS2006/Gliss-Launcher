@@ -2,6 +2,10 @@ package com.example.data.preferences
 
 import androidx.compose.runtime.Immutable
 
+import com.example.data.workspace.AppFolder
+import com.example.data.workspace.DailyMindfulStats
+import com.example.data.workspace.QuickNote
+
 enum class IconStyle(val displayName: String) {
   PURE_MONO("Obsidian Mono"),
   DOT_MONO("Prism Glass"),
@@ -35,8 +39,8 @@ enum class QuickActionMode(val displayName: String) {
 }
 
 enum class PerformanceProfile(val displayName: String) {
-  ULTRA_SMOOTH("Ultra-Smooth"),
-  POWER_SAVER("Low Power")
+  BALANCED("Balanced"),
+  ECO("Eco")
 }
 
 enum class HapticProfile(val displayName: String) {
@@ -81,7 +85,7 @@ data class LauncherPreferences(
   val swipeUpOpensDrawer: Boolean = false,
   val showDrawerTopSearchBar: Boolean = true,
   val searchAutoFocusKeyboard: Boolean = true,
-  val performanceProfile: PerformanceProfile = PerformanceProfile.ULTRA_SMOOTH,
+  val performanceProfile: PerformanceProfile = PerformanceProfile.BALANCED,
   val reducedMotion: Boolean = false,
   val lowEffectsMode: Boolean = false,
   val hapticFeedback: Boolean = true,
@@ -95,18 +99,38 @@ data class LauncherPreferences(
   val quickActionsDiscovered: Boolean = false,
   val favoritesSeeded: Boolean = false,
   val musicBannerEnabled: Boolean = true,
-  val musicBannerShowInDrawer: Boolean = true,
   val musicBannerShowWhenPaused: Boolean = false,
   val musicBannerAccentGlow: Boolean = true,
-  /** Live (not persisted) mirror of Android's system Battery Saver; forces the low-power path while it is on. */
+  // Home Micro-Widgets (Battery, Agenda, Notes)
+  val showMicroWidgets: Boolean = true,
+  val microWidgetBatteryEnabled: Boolean = true,
+  val microWidgetAgendaEnabled: Boolean = true,
+  val microWidgetNotesEnabled: Boolean = true,
+  val agendaCalendarOptIn: Boolean = false,
+  // Smart App Groups & Pop-Up Folders
+  val folders: List<AppFolder> = emptyList(),
+  val showFoldersInDrawer: Boolean = true,
+  // Offline Quick Notes & Checklist
+  val quickNotes: List<QuickNote> = emptyList(),
+  // Focus Pause & Mindful Screen-Time Guardrails
+  val guardedAppKeys: Set<String> = emptySet(),
+  val focusPauseSeconds: Int = 8,
+  val focusGraceMinutes: Int = 5,
+  val focusSessionEndEpochMs: Long = 0L,
+  val focusSessionDurationMinutes: Int = 0,
+  val dailyMindfulStats: DailyMindfulStats = DailyMindfulStats(),
+  /** Live (not persisted) mirror of Android's system Battery Saver; forces Eco mode while it is on. */
   val systemBatterySaver: Boolean = false
 ) {
-  val isPowerSaver: Boolean
-    get() = performanceProfile == PerformanceProfile.POWER_SAVER || systemBatterySaver
+  val isEcoMode: Boolean
+    get() = performanceProfile == PerformanceProfile.ECO || systemBatterySaver
+
+  val isAutoEcoBySystemSaver: Boolean
+    get() = systemBatterySaver && performanceProfile == PerformanceProfile.BALANCED
 
   val effectiveReducedMotion: Boolean
-    get() = reducedMotion || isPowerSaver
+    get() = reducedMotion || isEcoMode
 
   val effectiveLowEffects: Boolean
-    get() = lowEffectsMode || isPowerSaver
+    get() = lowEffectsMode || isEcoMode
 }

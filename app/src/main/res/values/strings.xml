@@ -104,4 +104,9 @@
     <string name="music_disclosure_bullet_battery">Listeners pause the moment you leave Home — zero idle battery usage and zero internet access.</string>
     <string name="music_disclosure_allow">Enable in Settings</string>
     <string name="music_disclosure_decline">Not Now</string>
+    <string name="action_quick_notes">Quick Notes</string>
+    <string name="action_popup_folders">Pop-Up Folders</string>
+    <string name="action_add_to_folder">Add to Folder</string>
+    <string name="action_guard_app">Guard App (Focus Pause)</string>
+    <string name="action_unguard_app">Remove Focus Guard</string>
 </resources>

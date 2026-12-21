@@ -101,8 +101,8 @@ private fun buildWalkthroughSteps(
   WalkthroughStep(
     badge = "Atmosphere & Efficiency",
     title = "Pure Calm, Zero Battery Drain",
-    description = "Active theme: ${iconStyle.displayName} · ${performanceProfile.displayName}. Gliss pre-scales wallpapers and frosted layers off the main thread with zero background polling.",
-    tip = "Switch theme, icon style, or Ultra-Smooth vs Low Power anytime in Setup or Preferences.",
+    description = "Active theme: ${iconStyle.displayName} · ${performanceProfile.displayName}. Gliss pre-scales wallpapers off the main thread with zero background polling and syncs live with Android Battery Saver.",
+    tip = "Switch theme, icon style, or Balanced vs Eco anytime in Setup or Preferences.",
     icon = Icons.Outlined.BatteryChargingFull,
     anchor = SpatialAnchor.CENTER
   ),
@@ -155,7 +155,7 @@ fun WalkthroughOverlay(
   reducedMotion: Boolean = false,
   swipeUpOpensDrawer: Boolean = false,
   iconStyle: IconStyle = IconStyle.PURE_MONO,
-  performanceProfile: PerformanceProfile = PerformanceProfile.ULTRA_SMOOTH,
+  performanceProfile: PerformanceProfile = PerformanceProfile.BALANCED,
   onSetSwipeUpOpensDrawer: (Boolean) -> Unit = {},
   onOpenSetupWizard: () -> Unit = {},
   onStepChange: (Int) -> Unit,

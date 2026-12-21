@@ -28,11 +28,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Eco
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material3.HorizontalDivider
@@ -66,9 +70,15 @@ fun QuickActionsOverlay(
   isDefaultLauncher: Boolean,
   linkedLockAppLabel: String? = null,
   isAccessibilityLockEnabled: Boolean = false,
+  isEcoMode: Boolean = false,
+  activeFocusMinutesLeft: Int = 0,
   reducedMotion: Boolean = false,
   lowPowerMode: Boolean = false,
   onLockScreen: () -> Unit,
+  onToggleEcoMode: () -> Unit = {},
+  onToggleFocusSession: () -> Unit = {},
+  onOpenQuickNotes: () -> Unit = {},
+  onOpenFolders: () -> Unit = {},
   onOpenLibrary: () -> Unit,
   onOpenSearch: () -> Unit,
   onOpenWallpaper: () -> Unit,
@@ -168,6 +178,34 @@ fun QuickActionsOverlay(
           badgeHighlighted = lockActive,
           testTag = "qa_lock_screen",
           onClick = onLockScreen
+        )
+        QuickActionRow(
+          icon = Icons.Outlined.Timer,
+          label = if (activeFocusMinutesLeft > 0) "End Focus Session" else "Start Focus Session",
+          badge = if (activeFocusMinutesLeft > 0) "${activeFocusMinutesLeft}m left" else "25 min",
+          badgeHighlighted = activeFocusMinutesLeft > 0,
+          testTag = "qa_focus_session",
+          onClick = onToggleFocusSession
+        )
+        QuickActionRow(
+          icon = Icons.Outlined.Eco,
+          label = if (isEcoMode) "Mode: Eco" else "Mode: Balanced",
+          badge = if (isEcoMode) "Max Saver" else "Fluid",
+          badgeHighlighted = isEcoMode,
+          testTag = "qa_eco_toggle",
+          onClick = onToggleEcoMode
+        )
+        QuickActionRow(
+          icon = Icons.Outlined.EditNote,
+          label = stringResource(R.string.action_quick_notes),
+          testTag = "qa_quick_notes",
+          onClick = onOpenQuickNotes
+        )
+        QuickActionRow(
+          icon = Icons.Outlined.Folder,
+          label = stringResource(R.string.action_popup_folders),
+          testTag = "qa_folders",
+          onClick = onOpenFolders
         )
         QuickActionRow(
           icon = Icons.Outlined.Image,

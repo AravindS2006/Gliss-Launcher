@@ -9,7 +9,8 @@ data class AppInfo(
   val activityName: String,
   val componentKey: String,
   val sectionChar: String,
-  val isSystemApp: Boolean
+  val isSystemApp: Boolean,
+  val category: Int = -1
 )
 
 @Immutable

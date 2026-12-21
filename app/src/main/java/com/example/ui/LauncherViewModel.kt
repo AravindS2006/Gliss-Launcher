@@ -29,6 +29,14 @@ import com.example.data.preferences.QuickActionMode
 import com.example.data.preferences.TypographyStyle
 import com.example.data.wallpaper.ProcessedWallpaper
 import com.example.data.wallpaper.WallpaperProcessor
+import com.example.data.workspace.AgendaEventSnapshot
+import com.example.data.workspace.AppFolder
+import com.example.data.workspace.BatterySnapshot
+import com.example.data.workspace.FocusPauseRequest
+import com.example.data.workspace.QuickNote
+import com.example.data.workspace.SmartFolderSuggester
+import com.example.platform.AgendaCalendarHelper
+import com.example.platform.BatteryStatusHelper
 import com.example.platform.CallCompatibilityHelper
 import com.example.platform.DefaultLauncherHelper
 import com.example.platform.GlissLockAccessibilityService
@@ -39,7 +47,9 @@ import com.example.platform.MediaPlaybackRegistry
 import com.example.platform.NowPlayingMediaState
 import com.example.platform.SystemActionsHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -61,7 +71,9 @@ enum class LauncherOverlay {
   SETTINGS,
   WALLPAPER_STUDIO,
   FAVORITES_MANAGER,
-  HIDDEN_APPS
+  HIDDEN_APPS,
+  FOLDERS_MANAGER,
+  FOCUS_WELLBEING
 }
 
 @Immutable
@@ -140,6 +152,16 @@ data class LauncherUiState(
   val suggestedLockApps: List<AppInfo> = emptyList(),
   val preferences: LauncherPreferences = LauncherPreferences(),
   val wallpaper: ProcessedWallpaper = ProcessedWallpaper(null, null, isTopBright = true),
+  val batterySnapshot: BatterySnapshot = BatterySnapshot(),
+  val nextAgendaEvent: AgendaEventSnapshot? = null,
+  val hasCalendarPermission: Boolean = false,
+  val activePopupFolderId: String? = null,
+  val folderPickerForApp: AppInfo? = null,
+  val showQuickNotesDialog: Boolean = false,
+  val focusPauseRequest: FocusPauseRequest? = null,
+  val activeFocusMinutesLeft: Int = 0,
+  val pinnedHomeFolders: List<AppFolder> = emptyList(),
+  val drawerFolders: List<AppFolder> = emptyList(),
   val statusMessage: String? = null
 )
 
@@ -188,6 +210,14 @@ private data class TransientUiState(
   val isDefaultLauncher: Boolean = false,
   val isAccessibilityLockEnabled: Boolean = false,
   val isMediaListenerEnabled: Boolean = false,
+  val hasCalendarPermission: Boolean = false,
+  val batterySnapshot: BatterySnapshot = BatterySnapshot(),
+  val nextAgendaEvent: AgendaEventSnapshot? = null,
+  val activePopupFolderId: String? = null,
+  val folderPickerForApp: AppInfo? = null,
+  val showQuickNotesDialog: Boolean = false,
+  val focusPauseRequest: FocusPauseRequest? = null,
+  val nowEpochMs: Long = System.currentTimeMillis(),
   val statusMessage: String? = null
 )
 
@@ -214,9 +244,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   private val isForegroundFlow = MutableStateFlow(true)
   private var lastStatusRefreshElapsedMs: Long = 0L
   private var batterySaverReceiverRegistered = false
+  private var batteryStatusReceiverRegistered = false
+  private var focusTickJob: Job? = null
+  private val graceUntilByApp = HashMap<String, Long>()
   private val batterySaverReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
       systemBatterySaver.value = readSystemBatterySaver()
+    }
+  }
+  private val batteryStatusReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+      val snapshot = BatteryStatusHelper.readSnapshot(intent)
+      transientState.update {
+        if (it.batterySnapshot == snapshot) it else it.copy(batterySnapshot = snapshot)
+      }
     }
   }
 
@@ -349,6 +390,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     } else {
       emptyList()
     }
+    val visibleKeys = derived.visibleApps.mapTo(HashSet()) { it.componentKey }
+    val validFolders = prefs.folders.mapNotNull { folder ->
+      val filteredKeys = folder.appKeys.filter { it in visibleKeys }
+      if (filteredKeys.isEmpty() && folder.appKeys.isNotEmpty()) null
+      else folder.copy(appKeys = filteredKeys)
+    }
+    val pinnedHomeFolders = validFolders.filter { it.pinToHome }
+    val focusRemainingMs = prefs.focusSessionEndEpochMs - transient.nowEpochMs
+    val activeFocusMinutesLeft = if (focusRemainingMs > 0L) {
+      ((focusRemainingMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+    } else {
+      0
+    }
 
     LauncherUiState(
       isLoading = derived.loading,
@@ -385,6 +439,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       suggestedLockApps = derived.suggestedLockApps,
       preferences = prefs,
       wallpaper = wallpaper,
+      batterySnapshot = transient.batterySnapshot,
+      nextAgendaEvent = transient.nextAgendaEvent,
+      hasCalendarPermission = transient.hasCalendarPermission,
+      activePopupFolderId = transient.activePopupFolderId,
+      folderPickerForApp = transient.folderPickerForApp,
+      showQuickNotesDialog = transient.showQuickNotesDialog,
+      focusPauseRequest = transient.focusPauseRequest,
+      activeFocusMinutesLeft = activeFocusMinutesLeft,
+      pinnedHomeFolders = pinnedHomeFolders,
+      drawerFolders = validFolders,
       statusMessage = transient.statusMessage
     )
   }.stateIn(
@@ -405,16 +469,49 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     refreshSystemStatus(force = true)
 
-    // Bind active MediaSession listeners strictly while Gliss is foregrounded, enabled, and permitted.
+    // Bind active MediaSession listeners strictly while Gliss is foregrounded on Home (never inside App Drawer).
     viewModelScope.launch {
       combine(
         isForegroundFlow,
+        transientState.map { it.isDrawerOpen }.distinctUntilChanged(),
         effectivePreferences.map { it.musicBannerEnabled }.distinctUntilChanged(),
         transientState.map { it.isMediaListenerEnabled }.distinctUntilChanged()
-      ) { foreground, bannerEnabled, listenerEnabled ->
-        foreground && bannerEnabled && listenerEnabled
+      ) { foreground, drawerOpen, bannerEnabled, listenerEnabled ->
+        foreground && !drawerOpen && bannerEnabled && listenerEnabled
       }.distinctUntilChanged().collect { shouldListen ->
         mediaController.setActive(shouldListen)
+      }
+    }
+
+    // Gentle foreground-only minute clock check for active Focus Session countdown (stops when idle).
+    viewModelScope.launch {
+      combine(
+        isForegroundFlow,
+        effectivePreferences.map { it.focusSessionEndEpochMs }.distinctUntilChanged()
+      ) { foreground, endEpochMs ->
+        foreground to endEpochMs
+      }.collectLatest { (foreground, endEpochMs) ->
+        focusTickJob?.cancel()
+        if (!foreground || endEpochMs <= 0L) return@collectLatest
+        transientState.update { it.copy(nowEpochMs = System.currentTimeMillis()) }
+        focusTickJob = viewModelScope.launch {
+          while (true) {
+            val now = System.currentTimeMillis()
+            if (now >= endEpochMs) {
+              val durationMin = uiState.value.preferences.focusSessionDurationMinutes
+              preferencesRepository.endFocusSession(recordCompletedMinutes = durationMin)
+              transientState.update {
+                it.copy(
+                  nowEpochMs = now,
+                  statusMessage = if (durationMin > 0) "Focus session complete (${durationMin}m)" else null
+                )
+              }
+              break
+            }
+            transientState.update { it.copy(nowEpochMs = now) }
+            delay(30_000L)
+          }
+        }
       }
     }
 
@@ -511,22 +608,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       }
     }
 
-    // Foreground-only, featherlight icon prewarm in Ultra-Smooth mode:
-    // - Never runs while user is in another app, Battery Saver / Low Power is active, or screen pauses.
+    // Foreground-only, featherlight icon prewarm in Balanced mode:
+    // - Never runs while user is in another app, Battery Saver / Eco is active, or screen pauses.
     // - Delays 1.6s after Home settles and caps at 16 icons on a 2-thread IO pool so it never competes with calls or animations.
     viewModelScope.launch {
       combine(
         derivedAppsFlow.map { it.homeShortcutApps to it.visibleApps }.distinctUntilChanged(),
         effectivePreferences
-          .map { it.iconStyle to it.isPowerSaver }
+          .map { it.iconStyle to it.isEcoMode }
           .distinctUntilChanged(),
         isForegroundFlow
-      ) { (homeApps, visibleApps), (style, powerSaver), foreground ->
-        PrewarmInput(homeApps, visibleApps, style, powerSaver, foreground)
+      ) { (homeApps, visibleApps), (style, ecoMode), foreground ->
+        PrewarmInput(homeApps, visibleApps, style, ecoMode, foreground)
       }.collectLatest { input ->
-        iconCache.setLowMemoryCap(input.powerSaver)
-        if (!input.foreground || input.powerSaver || input.visibleApps.isEmpty()) return@collectLatest
-        kotlinx.coroutines.delay(1_600L)
+        iconCache.setLowMemoryCap(input.ecoMode)
+        if (!input.foreground || input.ecoMode || input.visibleApps.isEmpty()) return@collectLatest
+        delay(1_600L)
         if (!isForegroundFlow.value) return@collectLatest
         val prioritized = LinkedHashMap<String, AppInfo>(20)
         for (app in input.homeApps) prioritized[app.componentKey] = app
@@ -543,7 +640,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val homeApps: List<AppInfo>,
     val visibleApps: List<AppInfo>,
     val style: IconStyle,
-    val powerSaver: Boolean,
+    val ecoMode: Boolean,
     val foreground: Boolean
   )
 
@@ -592,6 +689,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   fun onAppStart() {
     isForegroundFlow.value = true
     appRepository.setForeground(true)
+    registerBatteryStatusReceiver()
+    refreshAgendaIfOptedIn()
+    transientState.update { it.copy(nowEpochMs = System.currentTimeMillis()) }
     // Package/locale receivers stay registered for the ViewModel's lifetime, so returning Home doesn't need a
     // full PackageManager re-query each time; this is only a slow safety net for events missed while frozen.
     appRepository.refreshIfNeeded(minIntervalMs = APP_LIST_SAFETY_REFRESH_MS)
@@ -606,6 +706,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   fun onAppStop() {
     isForegroundFlow.value = false
     appRepository.setForeground(false)
+    unregisterBatteryStatusReceiver()
   }
 
   fun onTrimMemory(level: Int) {
@@ -650,6 +751,45 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     runCatching { appContext.unregisterReceiver(batterySaverReceiver) }
   }
 
+  private fun registerBatteryStatusReceiver() {
+    if (batteryStatusReceiverRegistered) return
+    val sticky = runCatching {
+      ContextCompat.registerReceiver(
+        appContext,
+        batteryStatusReceiver,
+        IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+        ContextCompat.RECEIVER_NOT_EXPORTED
+      )
+    }.getOrNull()
+    batteryStatusReceiverRegistered = true
+    if (sticky != null) {
+      val snapshot = BatteryStatusHelper.readSnapshot(sticky)
+      transientState.update { it.copy(batterySnapshot = snapshot) }
+    }
+  }
+
+  private fun unregisterBatteryStatusReceiver() {
+    if (!batteryStatusReceiverRegistered) return
+    batteryStatusReceiverRegistered = false
+    runCatching { appContext.unregisterReceiver(batteryStatusReceiver) }
+  }
+
+  private fun refreshAgendaIfOptedIn() {
+    viewModelScope.launch(Dispatchers.IO) {
+      val hasPerm = AgendaCalendarHelper.hasCalendarPermission(appContext)
+      val prefs = preferencesRepository.preferences.first()
+      val nextEvent = if (hasPerm && prefs.agendaCalendarOptIn && prefs.microWidgetAgendaEnabled) {
+        AgendaCalendarHelper.loadNextEvent(appContext)
+      } else {
+        null
+      }
+      transientState.update {
+        if (it.hasCalendarPermission == hasPerm && it.nextAgendaEvent == nextEvent) it
+        else it.copy(hasCalendarPermission = hasPerm, nextAgendaEvent = nextEvent)
+      }
+    }
+  }
+
   fun refreshSystemStatus(knownDefaultLauncher: Boolean? = null, force: Boolean = false) {
     val now = android.os.SystemClock.elapsedRealtime()
     val currentDefault = transientState.value.isDefaultLauncher
@@ -662,27 +802,38 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       return
     }
     lastStatusRefreshElapsedMs = now
-    // Offload AccessibilityManager + RoleManager Binder IPCs to Dispatchers.IO
+    // Offload AccessibilityManager + RoleManager + Calendar permission checks to Dispatchers.IO
     // so resuming Home or returning from calls/Recents never stalls the UI thread.
     viewModelScope.launch(Dispatchers.IO) {
       val isDefault = knownDefaultLauncher ?: DefaultLauncherHelper.isDefaultLauncher(appContext)
       val accessibilityEnabled = GlissLockAccessibilityService.isServiceEnabled(appContext)
       val mediaListenerEnabled = GlissMediaListenerService.isListenerEnabled(appContext)
+      val hasCalPerm = AgendaCalendarHelper.hasCalendarPermission(appContext)
+      val prefs = preferencesRepository.preferences.first()
+      val nextEvent = if (hasCalPerm && prefs.agendaCalendarOptIn && prefs.microWidgetAgendaEnabled) {
+        AgendaCalendarHelper.loadNextEvent(appContext)
+      } else {
+        null
+      }
       val current = transientState.value
       if (current.isDefaultLauncher != isDefault ||
         current.isAccessibilityLockEnabled != accessibilityEnabled ||
-        current.isMediaListenerEnabled != mediaListenerEnabled
+        current.isMediaListenerEnabled != mediaListenerEnabled ||
+        current.hasCalendarPermission != hasCalPerm ||
+        current.nextAgendaEvent != nextEvent
       ) {
         transientState.update {
           it.copy(
             isDefaultLauncher = isDefault,
             isAccessibilityLockEnabled = accessibilityEnabled,
-            isMediaListenerEnabled = mediaListenerEnabled
+            isMediaListenerEnabled = mediaListenerEnabled,
+            hasCalendarPermission = hasCalPerm,
+            nextAgendaEvent = nextEvent
           )
         }
       }
       if (accessibilityEnabled) {
-        if (preferencesRepository.preferences.first().accessibilityLockDeclined) {
+        if (prefs.accessibilityLockDeclined) {
           preferencesRepository.setAccessibilityLockDeclined(false)
         }
       }
@@ -706,6 +857,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         activeOverlay = LauncherOverlay.NONE,
         overlayReturnTo = LauncherOverlay.NONE,
         contextMenuApp = null,
+        activePopupFolderId = null,
+        folderPickerForApp = null,
+        showQuickNotesDialog = false,
+        focusPauseRequest = null,
         statusMessage = null
       )
     }
@@ -1128,18 +1283,70 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun launchApp(app: AppInfo, context: Context = appContext) {
+    val prefs = uiState.value.preferences
+    val now = System.currentTimeMillis()
+    val isGuarded = app.componentKey in prefs.guardedAppKeys && !isEssentialPhoneApp(app)
+    val graceUntil = graceUntilByApp[app.componentKey] ?: 0L
+    if (isGuarded && now >= graceUntil) {
+      val openedToday = prefs.dailyMindfulStats.opensByApp[app.componentKey] ?: 0
+      val focusActive = prefs.focusSessionEndEpochMs > now
+      transientState.update {
+        it.copy(
+          activePopupFolderId = null,
+          contextMenuApp = null,
+          focusPauseRequest = FocusPauseRequest(
+            appComponentKey = app.componentKey,
+            appLabel = app.label,
+            appPackageName = app.packageName,
+            opensToday = openedToday,
+            isFocusSessionActive = focusActive
+          )
+        )
+      }
+      return
+    }
+    launchAppDirectly(app, context)
+  }
+
+  private fun isEssentialPhoneApp(app: AppInfo): Boolean {
+    val pkg = app.packageName.lowercase()
+    return pkg.contains("dialer") || pkg.contains("telecom") || pkg.contains("phone") || pkg.contains("contacts")
+  }
+
+  private fun launchAppDirectly(app: AppInfo, context: Context) {
     val launched = appRepository.launchApp(app, context)
     if (launched) {
       // Defer DataStore persistence slightly on IO so disk I/O & state rebuild never contend
       // with Android's foreground app launch transition.
       viewModelScope.launch(Dispatchers.IO) {
-        kotlinx.coroutines.delay(550L)
+        delay(550L)
         preferencesRepository.recordRecentLaunch(app.componentKey)
       }
     } else {
       transientState.update {
         it.copy(statusMessage = "${app.label} is unavailable.")
       }
+    }
+  }
+
+  fun returnToCalmFromFocusPause() {
+    transientState.update { it.copy(focusPauseRequest = null) }
+    viewModelScope.launch(Dispatchers.IO) {
+      preferencesRepository.recordPauseHonored()
+    }
+  }
+
+  fun proceedAfterFocusPause(context: Context = appContext) {
+    val req = transientState.value.focusPauseRequest ?: return
+    val graceMinutes = uiState.value.preferences.focusGraceMinutes
+    graceUntilByApp[req.appComponentKey] = System.currentTimeMillis() + graceMinutes * 60_000L
+    transientState.update { it.copy(focusPauseRequest = null) }
+    val targetApp = uiState.value.allApps.firstOrNull { it.componentKey == req.appComponentKey }
+    if (targetApp != null) {
+      launchAppDirectly(targetApp, context)
+    }
+    viewModelScope.launch(Dispatchers.IO) {
+      preferencesRepository.recordGuardedAppOpen(req.appComponentKey)
     }
   }
 
@@ -1341,6 +1548,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { preferencesRepository.setPerformanceProfile(profile) }
   }
 
+  fun toggleEcoMode() {
+    val current = uiState.value.preferences.performanceProfile
+    val next = if (current == PerformanceProfile.ECO) PerformanceProfile.BALANCED else PerformanceProfile.ECO
+    setPerformanceProfile(next)
+  }
+
   fun setReducedMotion(enabled: Boolean) {
     viewModelScope.launch { preferencesRepository.setReducedMotion(enabled) }
   }
@@ -1361,15 +1574,165 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { preferencesRepository.setQuickActionMode(mode) }
   }
 
+  // --- Folders ---
+  fun saveFolder(folder: AppFolder) {
+    viewModelScope.launch { preferencesRepository.saveFolder(folder) }
+  }
+
+  fun deleteFolder(folderId: String) {
+    if (transientState.value.activePopupFolderId == folderId) {
+      transientState.update { it.copy(activePopupFolderId = null) }
+    }
+    viewModelScope.launch { preferencesRepository.deleteFolder(folderId) }
+  }
+
+  fun toggleAppInFolder(folderId: String, appComponentKey: String) {
+    viewModelScope.launch { preferencesRepository.toggleAppInFolder(folderId, appComponentKey) }
+  }
+
+  fun applySmartFolderSuggestions() {
+    viewModelScope.launch {
+      val state = uiState.value
+      val suggested = SmartFolderSuggester.suggestFolders(state.visibleApps, state.preferences.folders)
+      if (suggested.isEmpty()) {
+        transientState.update { it.copy(statusMessage = "No new smart groups to add.") }
+        return@launch
+      }
+      suggested.forEach { preferencesRepository.saveFolder(it) }
+      transientState.update {
+        it.copy(statusMessage = "Added ${suggested.size} smart folder${if (suggested.size == 1) "" else "s"}")
+      }
+    }
+  }
+
+  fun setShowFoldersInDrawer(show: Boolean) {
+    viewModelScope.launch { preferencesRepository.setShowFoldersInDrawer(show) }
+  }
+
+  fun openPopupFolder(folderId: String) {
+    transientState.update { it.copy(activePopupFolderId = folderId, contextMenuApp = null) }
+  }
+
+  fun closePopupFolder() {
+    transientState.update { it.copy(activePopupFolderId = null) }
+  }
+
+  fun openFolderPickerForApp(app: AppInfo) {
+    transientState.update { it.copy(folderPickerForApp = app, contextMenuApp = null) }
+  }
+
+  fun closeFolderPickerForApp() {
+    transientState.update { it.copy(folderPickerForApp = null) }
+  }
+
+  // --- Quick Notes ---
+  fun openQuickNotes() {
+    transientState.update { it.copy(showQuickNotesDialog = true, showQuickActions = false) }
+  }
+
+  fun closeQuickNotes() {
+    transientState.update { it.copy(showQuickNotesDialog = false) }
+  }
+
+  fun saveQuickNote(note: QuickNote) {
+    viewModelScope.launch { preferencesRepository.upsertNote(note) }
+  }
+
+  fun deleteQuickNote(noteId: String) {
+    viewModelScope.launch { preferencesRepository.deleteNote(noteId) }
+  }
+
+  // --- Micro-Widgets ---
+  fun setShowMicroWidgets(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setShowMicroWidgets(enabled) }
+  }
+
+  fun setMicroWidgetBatteryEnabled(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setMicroWidgetBatteryEnabled(enabled) }
+  }
+
+  fun setMicroWidgetAgendaEnabled(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setMicroWidgetAgendaEnabled(enabled) }
+    if (enabled) refreshAgendaIfOptedIn()
+  }
+
+  fun setMicroWidgetNotesEnabled(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setMicroWidgetNotesEnabled(enabled) }
+  }
+
+  fun onCalendarPermissionResult(granted: Boolean) {
+    transientState.update { it.copy(hasCalendarPermission = granted) }
+    if (granted) {
+      viewModelScope.launch {
+        preferencesRepository.setAgendaCalendarOptIn(true)
+        refreshAgendaIfOptedIn()
+      }
+    } else {
+      openCalendarApp()
+    }
+  }
+
+  fun openBatterySettings(context: Context = appContext) {
+    if (!BatteryStatusHelper.openBatterySettings(context)) {
+      transientState.update { it.copy(statusMessage = "Battery settings unavailable.") }
+    }
+  }
+
+  // --- Focus Pause & Wellbeing ---
+  fun toggleGuardedApp(componentKey: String) {
+    closeContextMenu()
+    viewModelScope.launch { preferencesRepository.toggleGuardedApp(componentKey) }
+  }
+
+  fun setFocusPauseSeconds(seconds: Int) {
+    viewModelScope.launch { preferencesRepository.setFocusPauseSeconds(seconds) }
+  }
+
+  fun setFocusGraceMinutes(minutes: Int) {
+    viewModelScope.launch { preferencesRepository.setFocusGraceMinutes(minutes) }
+  }
+
+  fun startFocusSession(durationMinutes: Int) {
+    val now = System.currentTimeMillis()
+    viewModelScope.launch {
+      preferencesRepository.startFocusSession(durationMinutes, now)
+      transientState.update {
+        it.copy(
+          showQuickActions = false,
+          nowEpochMs = now,
+          statusMessage = "Focus session started · ${durationMinutes}m"
+        )
+      }
+    }
+  }
+
+  fun endFocusSession() {
+    val prefs = uiState.value.preferences
+    val elapsedMin = if (prefs.focusSessionEndEpochMs > 0L && prefs.focusSessionDurationMinutes > 0) {
+      val remainingMs = (prefs.focusSessionEndEpochMs - System.currentTimeMillis()).coerceAtLeast(0L)
+      val done = prefs.focusSessionDurationMinutes - ((remainingMs + 59_999L) / 60_000L).toInt()
+      done.coerceAtLeast(0)
+    } else 0
+    viewModelScope.launch {
+      preferencesRepository.endFocusSession(recordCompletedMinutes = elapsedMin)
+      transientState.update {
+        it.copy(
+          showQuickActions = false,
+          statusMessage = if (elapsedMin > 0) "Focus ended · ${elapsedMin}m logged" else "Focus ended"
+        )
+      }
+    }
+  }
+
+  fun toggleFocusSessionQuickAction() {
+    if (uiState.value.activeFocusMinutesLeft > 0) endFocusSession() else startFocusSession(25)
+  }
+
   fun setMusicBannerEnabled(enabled: Boolean) {
     viewModelScope.launch { preferencesRepository.setMusicBannerEnabled(enabled) }
     if (!enabled) {
       mediaController.setActive(false)
     }
-  }
-
-  fun setMusicBannerShowInDrawer(enabled: Boolean) {
-    viewModelScope.launch { preferencesRepository.setMusicBannerShowInDrawer(enabled) }
   }
 
   fun setMusicBannerShowWhenPaused(enabled: Boolean) {
@@ -1442,10 +1805,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
   override fun onCleared() {
     super.onCleared()
+    focusTickJob?.cancel()
     GlissMediaListenerService.connectionListener = null
     mediaController.release()
     appRepository.stopObserving()
     unregisterBatterySaverReceiver()
+    unregisterBatteryStatusReceiver()
     iconCache.clear()
   }
 }

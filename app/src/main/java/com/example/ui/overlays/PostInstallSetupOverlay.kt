@@ -663,27 +663,27 @@ private fun PerformanceAndSearchSetupStep(
   val haptics = LocalMistHaptics.current
   SetupStepHeader(
     icon = Icons.Outlined.BatteryChargingFull,
-    badge = "STEP 3 · SPEED & SEARCH",
-    title = "Performance & search layout",
-    subtitle = "Choose full frosted animations or ultra-efficient low power, and set how Search appears in your App Library."
+    badge = "STEP 3 · EFFICIENCY & SEARCH",
+    title = "Efficiency & search layout",
+    subtitle = "Both modes stay calm on battery with zero idle polling. Choose fluid Balanced glass or maximum Eco savings, and set how Search appears in your App Library."
   )
 
   SetupOptionCard(
-    title = "Ultra-Smooth Performance",
+    title = "Balanced",
     badge = "Recommended",
-    subtitle = "120Hz GPU springs, live frosted glass blur & background icon prewarming for instant drawer scrolling.",
-    selected = preferences.performanceProfile == PerformanceProfile.ULTRA_SMOOTH,
-    testTag = "setup_perf_ultra_smooth",
-    onClick = { onSetPerformanceProfile(PerformanceProfile.ULTRA_SMOOTH) }
+    subtitle = "Fluid GPU springs, subtle frosted glass & foreground-only icon caching — automatically pauses into Eco whenever Android Battery Saver turns on.",
+    selected = preferences.performanceProfile == PerformanceProfile.BALANCED,
+    testTag = "setup_perf_balanced",
+    onClick = { onSetPerformanceProfile(PerformanceProfile.BALANCED) }
   )
 
   SetupOptionCard(
-    title = "Low Power Mode",
-    badge = "Battery",
-    subtitle = "Disables blur shaders, snaps transitions & stops background prewarming to extend battery life.",
-    selected = preferences.performanceProfile == PerformanceProfile.POWER_SAVER,
-    testTag = "setup_perf_power_saver",
-    onClick = { onSetPerformanceProfile(PerformanceProfile.POWER_SAVER) }
+    title = "Eco",
+    badge = "Battery Saver",
+    subtitle = "Disables blur shaders, snaps transitions & minimizes icon memory to stretch every charge as far as possible.",
+    selected = preferences.performanceProfile == PerformanceProfile.ECO,
+    testTag = "setup_perf_eco",
+    onClick = { onSetPerformanceProfile(PerformanceProfile.ECO) }
   )
 
   SetupOptionCard(

@@ -1,6 +1,9 @@
 package com.example.ui
 
+import android.Manifest
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -36,10 +39,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -85,6 +90,7 @@ import android.os.Build
 import com.example.data.apps.AppIndexHelper
 import com.example.data.apps.AppInfo
 import com.example.data.preferences.IconStyle
+import com.example.data.workspace.AppFolder
 import com.example.platform.DeviceCompatibilityGuide
 import com.example.platform.rememberSystemClockSnapshot
 import com.example.ui.components.AlphabetRailSide
@@ -93,8 +99,14 @@ import com.example.ui.components.MistAppIcon
 import com.example.ui.drawer.AppDrawerScreen
 import com.example.ui.home.HomeScreen
 import com.example.ui.overlays.AppContextMenuDialog
+import com.example.ui.overlays.FocusPauseOverlay
+import com.example.ui.overlays.FocusWellbeingScreen
+import com.example.ui.overlays.FolderEditorDialog
+import com.example.ui.overlays.FoldersManagerScreen
+import com.example.ui.overlays.PopUpFolderDialog
 import com.example.ui.overlays.PostInstallSetupOverlay
 import com.example.ui.overlays.QuickActionsOverlay
+import com.example.ui.overlays.QuickNotesDialog
 import com.example.ui.overlays.WalkthroughOverlay
 import com.example.ui.settings.CallCompatibilityDialog
 import com.example.ui.settings.FavoritesManagerScreen
@@ -135,6 +147,13 @@ fun LauncherRoot(
     }
   }
 
+  var editingPopupFolder by remember { mutableStateOf<AppFolder?>(null) }
+  val calendarPermissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission()
+  ) { granted ->
+    viewModel.onCalendarPermissionResult(granted)
+  }
+
   // Calmly absorb system Back press when resting on the Home workspace so Android does not finish & reload Home
   val isRestingOnHome = !uiState.isDrawerOpen &&
     uiState.activeOverlay == LauncherOverlay.NONE &&
@@ -142,6 +161,10 @@ fun LauncherRoot(
     !uiState.showSetupWizard &&
     !uiState.showWalkthrough &&
     uiState.contextMenuApp == null &&
+    uiState.activePopupFolderId == null &&
+    uiState.folderPickerForApp == null &&
+    !uiState.showQuickNotesDialog &&
+    uiState.focusPauseRequest == null &&
     !uiState.showLockAppPickerDialog &&
     !uiState.showAccessibilityDisclosureDialog &&
     !uiState.showCallCompatibilityDialog &&
@@ -155,13 +178,19 @@ fun LauncherRoot(
     uiState.showSetupWizard ||
     uiState.showWalkthrough ||
     uiState.contextMenuApp != null ||
+    uiState.activePopupFolderId != null ||
+    uiState.folderPickerForApp != null ||
+    uiState.showQuickNotesDialog ||
+    uiState.focusPauseRequest != null ||
     uiState.showLockAppPickerDialog ||
     uiState.showAccessibilityDisclosureDialog ||
     uiState.showCallCompatibilityDialog ||
     uiState.showMusicAccessDisclosureDialog ||
     uiState.activeOverlay == LauncherOverlay.SETTINGS ||
     uiState.activeOverlay == LauncherOverlay.FAVORITES_MANAGER ||
-    uiState.activeOverlay == LauncherOverlay.HIDDEN_APPS
+    uiState.activeOverlay == LauncherOverlay.HIDDEN_APPS ||
+    uiState.activeOverlay == LauncherOverlay.FOLDERS_MANAGER ||
+    uiState.activeOverlay == LauncherOverlay.FOCUS_WELLBEING
 
   val useDarkStatusIcons = !isOverlayBlockingLightTop && uiState.wallpaper.isTopBright
   LaunchedEffect(useDarkStatusIcons) {
@@ -302,14 +331,8 @@ fun LauncherRoot(
         onLongPressApp = { viewModel.openContextMenu(it) },
         onSearchActiveChange = { viewModel.setSearchActive(it) },
         onSearchQueryChange = { viewModel.updateSearchQuery(it) },
+        onOpenFolder = { viewModel.openPopupFolder(it.id) },
         onCloseDrawer = { viewModel.closeDrawer() },
-        onMediaTogglePlayPause = viewModel::toggleMediaPlayPause,
-        onMediaSkipPrevious = viewModel::skipMediaPrevious,
-        onMediaSkipNext = viewModel::skipMediaNext,
-        onMediaSeekTo = viewModel::seekMediaTo,
-        onMediaSeekRelative = viewModel::seekMediaRelative,
-        onMediaVolumeChange = viewModel::setMediaVolumePercent,
-        onMediaOpenPlayer = { viewModel.openActiveMediaPlayer(context) },
         modifier = Modifier.graphicsLayer {
           val p = drawerProgressState.value
           alpha = (p * 1.38f).coerceIn(0f, 1f)
@@ -369,7 +392,20 @@ fun LauncherRoot(
         onMediaSeekTo = viewModel::seekMediaTo,
         onMediaSeekRelative = viewModel::seekMediaRelative,
         onMediaVolumeChange = viewModel::setMediaVolumePercent,
-        onMediaOpenPlayer = { viewModel.openActiveMediaPlayer(context) }
+        onMediaOpenPlayer = { viewModel.openActiveMediaPlayer(context) },
+        onBatteryWidgetClick = { viewModel.openBatterySettings(context) },
+        onToggleEcoMode = viewModel::toggleEcoMode,
+        onAgendaWidgetClick = {
+          if (!uiState.hasCalendarPermission) {
+            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+          } else {
+            viewModel.openCalendarApp()
+          }
+        },
+        onNotesWidgetClick = { viewModel.openQuickNotes() },
+        onFocusSessionClick = { viewModel.openOverlay(LauncherOverlay.FOCUS_WELLBEING) },
+        onOpenFolder = { viewModel.openPopupFolder(it.id) },
+        onManageFolders = { viewModel.openOverlay(LauncherOverlay.FOLDERS_MANAGER) }
       )
     }
 
@@ -418,10 +454,15 @@ fun LauncherRoot(
         onStartSetupWizard = { viewModel.startSetupWizard() },
         onStartWalkthrough = { viewModel.startWalkthrough() },
         onSetMusicBannerEnabled = viewModel::setMusicBannerEnabled,
-        onSetMusicBannerShowInDrawer = viewModel::setMusicBannerShowInDrawer,
         onSetMusicBannerShowWhenPaused = viewModel::setMusicBannerShowWhenPaused,
         onSetMusicBannerAccentGlow = viewModel::setMusicBannerAccentGlow,
         onOpenMusicAccessSetup = { viewModel.openMusicAccessSetup(context) },
+        onSetShowMicroWidgets = viewModel::setShowMicroWidgets,
+        onSetMicroWidgetBatteryEnabled = viewModel::setMicroWidgetBatteryEnabled,
+        onSetMicroWidgetAgendaEnabled = viewModel::setMicroWidgetAgendaEnabled,
+        onSetMicroWidgetNotesEnabled = viewModel::setMicroWidgetNotesEnabled,
+        onOpenFoldersManager = { viewModel.openOverlay(LauncherOverlay.FOLDERS_MANAGER) },
+        onOpenFocusWellbeing = { viewModel.openOverlay(LauncherOverlay.FOCUS_WELLBEING) },
         onClose = { viewModel.closeOverlay() }
       )
     }
@@ -471,6 +512,50 @@ fun LauncherRoot(
       )
     }
 
+    AnimatedVisibility(
+      visible = uiState.activeOverlay == LauncherOverlay.FOLDERS_MANAGER,
+      enter = fadeIn(tween(overlayFadeDuration)),
+      exit = fadeOut(tween(overlayFadeDuration))
+    ) {
+      FoldersManagerScreen(
+        folders = uiState.preferences.folders,
+        showFoldersInDrawer = uiState.preferences.showFoldersInDrawer,
+        allApps = uiState.visibleApps,
+        iconCache = iconCache,
+        iconStyle = prefs.iconStyle,
+        lowPowerMode = prefs.effectiveLowEffects,
+        onSaveFolder = viewModel::saveFolder,
+        onDeleteFolder = viewModel::deleteFolder,
+        onApplySmartSuggestions = viewModel::applySmartFolderSuggestions,
+        onSetShowFoldersInDrawer = viewModel::setShowFoldersInDrawer,
+        onClose = { viewModel.closeOverlay() }
+      )
+    }
+
+    AnimatedVisibility(
+      visible = uiState.activeOverlay == LauncherOverlay.FOCUS_WELLBEING,
+      enter = fadeIn(tween(overlayFadeDuration)),
+      exit = fadeOut(tween(overlayFadeDuration))
+    ) {
+      FocusWellbeingScreen(
+        allApps = uiState.visibleApps,
+        guardedAppKeys = prefs.guardedAppKeys,
+        pauseDurationSeconds = prefs.focusPauseSeconds,
+        graceMinutes = prefs.focusGraceMinutes,
+        activeFocusMinutesLeft = uiState.activeFocusMinutesLeft,
+        stats = prefs.dailyMindfulStats,
+        iconCache = iconCache,
+        iconStyle = prefs.iconStyle,
+        lowPowerMode = prefs.effectiveLowEffects,
+        onStartFocusSession = viewModel::startFocusSession,
+        onEndFocusSession = viewModel::endFocusSession,
+        onToggleGuardedApp = viewModel::toggleGuardedApp,
+        onSetPauseSeconds = viewModel::setFocusPauseSeconds,
+        onSetGraceMinutes = viewModel::setFocusGraceMinutes,
+        onClose = { viewModel.closeOverlay() }
+      )
+    }
+
     // 6. Quick Actions Panel
     val quickDuration = if (prefs.effectiveReducedMotion) 0 else 150
     AnimatedVisibility(
@@ -482,9 +567,15 @@ fun LauncherRoot(
         isDefaultLauncher = uiState.isDefaultLauncher,
         linkedLockAppLabel = uiState.linkedLockApp?.label,
         isAccessibilityLockEnabled = uiState.isAccessibilityLockEnabled,
+        isEcoMode = prefs.isEcoMode,
+        activeFocusMinutesLeft = uiState.activeFocusMinutesLeft,
         reducedMotion = prefs.effectiveReducedMotion,
         lowPowerMode = prefs.effectiveLowEffects,
         onLockScreen = { viewModel.triggerScreenLock(context) },
+        onToggleEcoMode = viewModel::toggleEcoMode,
+        onToggleFocusSession = viewModel::toggleFocusSessionQuickAction,
+        onOpenQuickNotes = viewModel::openQuickNotes,
+        onOpenFolders = { viewModel.openOverlay(LauncherOverlay.FOLDERS_MANAGER) },
         onOpenLibrary = { viewModel.openDrawer(withSearch = false) },
         onOpenSearch = { viewModel.openDrawer(withSearch = true) },
         onOpenWallpaper = { viewModel.openOverlay(LauncherOverlay.WALLPAPER_STUDIO) },
@@ -608,6 +699,7 @@ fun LauncherRoot(
         favoriteIndex = favIndex,
         favoriteCount = uiState.favoriteApps.size,
         isHidden = contextApp.componentKey in prefs.hiddenKeys,
+        isGuarded = contextApp.componentKey in prefs.guardedAppKeys,
         iconCache = iconCache,
         iconStyle = prefs.iconStyle,
         reducedMotion = prefs.effectiveReducedMotion,
@@ -615,10 +707,104 @@ fun LauncherRoot(
         onToggleFavorite = { viewModel.toggleFavorite(contextApp) },
         onMoveFavoriteEarlier = { viewModel.moveFavorite(contextApp.componentKey, -1) },
         onMoveFavoriteLater = { viewModel.moveFavorite(contextApp.componentKey, 1) },
+        onAddToFolder = { viewModel.openFolderPickerForApp(contextApp) },
+        onToggleGuard = { viewModel.toggleGuardedApp(contextApp.componentKey) },
         onOpenAppInfo = { viewModel.openAppInfo(contextApp) },
         onToggleHide = { viewModel.toggleHideApp(contextApp) },
         onUninstall = { viewModel.requestUninstall(contextApp) },
         onDismiss = { viewModel.closeContextMenu() }
+      )
+    }
+
+    // 8b. Pop-Up Folder glass deck
+    val activePopupFolder = uiState.activePopupFolderId?.let { id ->
+      uiState.drawerFolders.firstOrNull { it.id == id }
+    }
+    if (activePopupFolder != null) {
+      val appByKey = remember(uiState.visibleApps) {
+        uiState.visibleApps.associateBy { it.componentKey }
+      }
+      val folderApps = remember(activePopupFolder, appByKey) {
+        activePopupFolder.appKeys.mapNotNull { appByKey[it] }
+      }
+      PopUpFolderDialog(
+        folder = activePopupFolder,
+        apps = folderApps,
+        iconCache = iconCache,
+        iconStyle = prefs.iconStyle,
+        reducedMotion = prefs.effectiveReducedMotion,
+        lowPowerMode = prefs.effectiveLowEffects,
+        onLaunchApp = { app ->
+          viewModel.closePopupFolder()
+          viewModel.launchApp(app, context)
+        },
+        onEditFolder = {
+          editingPopupFolder = activePopupFolder
+          viewModel.closePopupFolder()
+        },
+        onTogglePin = {
+          viewModel.saveFolder(activePopupFolder.copy(pinToHome = !activePopupFolder.pinToHome))
+        },
+        onDismiss = { viewModel.closePopupFolder() }
+      )
+    }
+
+    editingPopupFolder?.let { folderToEdit ->
+      FolderEditorDialog(
+        initialFolder = folderToEdit,
+        allApps = uiState.visibleApps,
+        iconCache = iconCache,
+        iconStyle = prefs.iconStyle,
+        lowPowerMode = prefs.effectiveLowEffects,
+        onSave = { updated ->
+          viewModel.saveFolder(updated)
+          editingPopupFolder = null
+        },
+        onDelete = { id ->
+          viewModel.deleteFolder(id)
+          editingPopupFolder = null
+        },
+        onDismiss = { editingPopupFolder = null }
+      )
+    }
+
+    // 8c. Quick Add-to-Folder Picker from App Context Menu
+    uiState.folderPickerForApp?.let { targetApp ->
+      AddToFolderDialog(
+        app = targetApp,
+        folders = prefs.folders,
+        lowPowerMode = prefs.effectiveLowEffects,
+        onToggleFolder = { folderId ->
+          viewModel.toggleAppInFolder(folderId, targetApp.componentKey)
+        },
+        onOpenManager = {
+          viewModel.closeFolderPickerForApp()
+          viewModel.openOverlay(LauncherOverlay.FOLDERS_MANAGER)
+        },
+        onDismiss = { viewModel.closeFolderPickerForApp() }
+      )
+    }
+
+    // 8d. Offline Quick Notes & Checklist sheet
+    if (uiState.showQuickNotesDialog) {
+      QuickNotesDialog(
+        notes = prefs.quickNotes,
+        lowEffects = prefs.effectiveLowEffects,
+        onSaveNote = viewModel::saveQuickNote,
+        onDeleteNote = viewModel::deleteQuickNote,
+        onDismiss = viewModel::closeQuickNotes
+      )
+    }
+
+    // 8e. Mindful Focus Pause guard overlay
+    uiState.focusPauseRequest?.let { req ->
+      FocusPauseOverlay(
+        request = req,
+        pauseDurationSeconds = prefs.focusPauseSeconds,
+        graceMinutes = prefs.focusGraceMinutes,
+        isEcoMode = prefs.isEcoMode,
+        onReturnToCalm = viewModel::returnToCalmFromFocusPause,
+        onProceedAnyway = { viewModel.proceedAfterFocusPause(context) }
       )
     }
 
@@ -1278,5 +1464,146 @@ private fun DisclosureBulletRow(text: String) {
       color = MistColors.OffWhite.copy(alpha = 0.88f),
       modifier = Modifier.weight(1f)
     )
+  }
+}
+
+@Composable
+private fun AddToFolderDialog(
+  app: AppInfo,
+  folders: List<AppFolder>,
+  lowPowerMode: Boolean,
+  onToggleFolder: (String) -> Unit,
+  onOpenManager: () -> Unit,
+  onDismiss: () -> Unit
+) {
+  val haptics = LocalMistHaptics.current
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
+    GlassSurface(
+      shape = RoundedCornerShape(24.dp),
+      backgroundColor = Color(0xF215161B),
+      lowPowerMode = lowPowerMode,
+      modifier = Modifier
+        .padding(horizontal = 20.dp, vertical = 28.dp)
+        .fillMaxWidth()
+        .widthIn(max = 380.dp)
+        .testTag("add_to_folder_dialog")
+    ) {
+      Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+        Text(
+          text = "ADD TO FOLDER",
+          fontFamily = FunctionalSansFontFamily,
+          fontWeight = FontWeight.SemiBold,
+          fontSize = 10.sp,
+          letterSpacing = 1.0.sp,
+          color = MistColors.FrostedGrey
+        )
+        Text(
+          text = app.label,
+          fontFamily = EditorialDisplayFontFamily,
+          fontSize = 24.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          color = MistColors.PureWhite
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        if (folders.isEmpty()) {
+          Text(
+            text = "No folders yet. Create custom folders or run one-tap Smart Auto-Group in Folders Manager.",
+            fontFamily = FunctionalSansFontFamily,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            color = MistColors.MistGrey
+          )
+        } else {
+          LazyColumn(
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(max = 260.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            items(items = folders, key = { it.id }) { folder ->
+              val included = app.componentKey in folder.appKeys
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .heightIn(min = 48.dp)
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(if (included) Color(0x22FFFFFF) else Color.Transparent)
+                  .clickable {
+                    haptics.trigger(MistHapticEvent.TAP_LIGHT)
+                    onToggleFolder(folder.id)
+                  }
+                  .padding(horizontal = 10.dp, vertical = 6.dp)
+                  .testTag("add_to_folder_row_${folder.id}")
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.Folder,
+                  contentDescription = null,
+                  tint = MistColors.OffWhite,
+                  modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                  text = folder.name,
+                  fontFamily = FunctionalSansFontFamily,
+                  fontSize = 14.sp,
+                  color = MistColors.OffWhite,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f)
+                )
+                Icon(
+                  imageVector = if (included) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                  contentDescription = null,
+                  tint = if (included) MistColors.PureWhite else MistColors.FrostedGrey,
+                  modifier = Modifier.size(20.dp)
+                )
+              }
+            }
+          }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = MistColors.HairlineDivider)
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          TextButton(
+            onClick = {
+              haptics.trigger(MistHapticEvent.TAP_LIGHT)
+              onOpenManager()
+            },
+            modifier = Modifier.heightIn(min = 48.dp)
+          ) {
+            Text(
+              text = "Manage Folders",
+              fontFamily = FunctionalSansFontFamily,
+              fontSize = 12.5.sp,
+              color = MistColors.PureWhite
+            )
+          }
+          TextButton(
+            onClick = {
+              haptics.trigger(MistHapticEvent.TAP_LIGHT)
+              onDismiss()
+            },
+            modifier = Modifier.heightIn(min = 48.dp)
+          ) {
+            Text(
+              text = "Done",
+              fontFamily = FunctionalSansFontFamily,
+              fontSize = 12.5.sp,
+              color = MistColors.MistGrey
+            )
+          }
+        }
+      }
+    }
   }
 }

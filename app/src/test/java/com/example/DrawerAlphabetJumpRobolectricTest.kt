@@ -298,16 +298,16 @@ class DrawerAlphabetJumpRobolectricTest {
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("qa_preferences").assertIsDisplayed().performClick()
       composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("perf_mode_power_saver").assertIsDisplayed().performClick()
+      composeTestRule.onNodeWithTag("perf_mode_eco").assertIsDisplayed().performClick()
       composeTestRule.waitUntil(timeoutMillis = 10_000L) {
         Thread.sleep(20)
-        composeTestRule.onAllNodesWithText("Low Power active", substring = true)
+        composeTestRule.onAllNodesWithText("Eco active", substring = true)
           .fetchSemanticsNodes().isNotEmpty()
       }
-      val lowPowerState = viewModel.uiState.value
-      assertTrue("Expected isPowerSaver=true", lowPowerState.preferences.isPowerSaver)
-      assertTrue("Expected effectiveReducedMotion=true", lowPowerState.preferences.effectiveReducedMotion)
-      assertTrue("Expected effectiveLowEffects=true", lowPowerState.preferences.effectiveLowEffects)
+      val ecoState = viewModel.uiState.value
+      assertTrue("Expected isEcoMode=true", ecoState.preferences.isEcoMode)
+      assertTrue("Expected effectiveReducedMotion=true", ecoState.preferences.effectiveReducedMotion)
+      assertTrue("Expected effectiveLowEffects=true", ecoState.preferences.effectiveLowEffects)
       val deadlineMs = System.currentTimeMillis() + 10_000L
       while (viewModel.uiState.value.wallpaper.drawerBlurredBitmap != null && System.currentTimeMillis() < deadlineMs) {
         composeTestRule.mainClock.advanceTimeBy(50L)

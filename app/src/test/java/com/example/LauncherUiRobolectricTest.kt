@@ -286,22 +286,22 @@ class LauncherUiRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("settings_screen").assertIsDisplayed()
 
-    // Defaults to Ultra-Smooth and can switch to Low Power and back
-    composeTestRule.onNodeWithTag("perf_mode_ultra_smooth").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("perf_mode_power_saver").assertIsDisplayed().performClick()
+    // Defaults to Balanced and can switch to Eco and back
+    composeTestRule.onNodeWithTag("perf_mode_balanced").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("perf_mode_eco").assertIsDisplayed().performClick()
     composeTestRule.waitUntil(timeoutMillis = 10_000L) {
       Thread.sleep(20)
-      composeTestRule.onAllNodesWithText("Low Power active", substring = true)
+      composeTestRule.onAllNodesWithText("Eco active", substring = true)
         .fetchSemanticsNodes().isNotEmpty()
     }
-    composeTestRule.onNodeWithText("Low Power active", substring = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("perf_mode_ultra_smooth").performClick()
+    composeTestRule.onNodeWithText("Eco active", substring = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("perf_mode_balanced").performClick()
     composeTestRule.waitUntil(timeoutMillis = 10_000L) {
       Thread.sleep(20)
-      composeTestRule.onAllNodesWithText("Ultra-Smooth active", substring = true)
+      composeTestRule.onAllNodesWithText("Balanced active", substring = true)
         .fetchSemanticsNodes().isNotEmpty()
     }
-    composeTestRule.onNodeWithText("Ultra-Smooth active", substring = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("Balanced active", substring = true).assertIsDisplayed()
 
     // Alphabet Focus Blur, Haptic Feel presets & GitHub-tag BuildConfig version are accessible in Preferences
     composeTestRule.onNodeWithTag("focus_blur_deep").performScrollTo().assertIsDisplayed().performClick()
