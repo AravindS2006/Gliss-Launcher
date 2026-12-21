@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Android 11+ package visibility for discovering launchable applications, default Home/Dialer roles, and VoIP call compatibility -->
+    <!-- Android 11+ package visibility for discovering launchable applications, default Home/Dialer roles, and calling app compatibility shortcuts -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -56,16 +56,6 @@
         </activity>
 
         <service
-            android:name=".platform.GlissCallListenerService"
-            android:exported="true"
-            android:label="@string/call_listener_service_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
-        <service
             android:name=".platform.GlissLockAccessibilityService"
             android:exported="false"
             android:label="@string/accessibility_lock_service_label"
@@ -76,6 +66,16 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/gliss_lock_accessibility_config" />
+        </service>
+
+        <service
+            android:name=".platform.GlissMediaListenerService"
+            android:exported="true"
+            android:label="@string/media_listener_service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
 
         <provider

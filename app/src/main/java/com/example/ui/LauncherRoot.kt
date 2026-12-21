@@ -60,7 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
@@ -69,7 +68,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -95,12 +93,13 @@ import com.example.ui.components.MistAppIcon
 import com.example.ui.drawer.AppDrawerScreen
 import com.example.ui.home.HomeScreen
 import com.example.ui.overlays.AppContextMenuDialog
+import com.example.ui.overlays.PostInstallSetupOverlay
 import com.example.ui.overlays.QuickActionsOverlay
 import com.example.ui.overlays.WalkthroughOverlay
-import com.example.ui.settings.CallBannerDisclosureDialog
 import com.example.ui.settings.CallCompatibilityDialog
 import com.example.ui.settings.FavoritesManagerScreen
 import com.example.ui.settings.HiddenAppsScreen
+import com.example.ui.settings.MusicAccessDisclosureDialog
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.settings.WallpaperStudioScreen
 import com.example.ui.theme.EditorialDisplayFontFamily
@@ -140,24 +139,26 @@ fun LauncherRoot(
   val isRestingOnHome = !uiState.isDrawerOpen &&
     uiState.activeOverlay == LauncherOverlay.NONE &&
     !uiState.showQuickActions &&
+    !uiState.showSetupWizard &&
     !uiState.showWalkthrough &&
     uiState.contextMenuApp == null &&
     !uiState.showLockAppPickerDialog &&
     !uiState.showAccessibilityDisclosureDialog &&
     !uiState.showCallCompatibilityDialog &&
-    !uiState.showCallBannerDisclosureDialog
+    !uiState.showMusicAccessDisclosureDialog
   BackHandler(enabled = isRestingOnHome) {
     // Deliberate calm no-op on Home screen
   }
 
   val isOverlayBlockingLightTop = uiState.isDrawerOpen ||
     uiState.showQuickActions ||
+    uiState.showSetupWizard ||
     uiState.showWalkthrough ||
     uiState.contextMenuApp != null ||
     uiState.showLockAppPickerDialog ||
     uiState.showAccessibilityDisclosureDialog ||
     uiState.showCallCompatibilityDialog ||
-    uiState.showCallBannerDisclosureDialog ||
+    uiState.showMusicAccessDisclosureDialog ||
     uiState.activeOverlay == LauncherOverlay.SETTINGS ||
     uiState.activeOverlay == LauncherOverlay.FAVORITES_MANAGER ||
     uiState.activeOverlay == LauncherOverlay.HIDDEN_APPS
@@ -230,7 +231,7 @@ fun LauncherRoot(
 
   CompositionLocalProvider(LocalMistHaptics provides mistHaptics) {
   val homeBmp = uiState.wallpaper.homeBitmap
-  val needsFallbackBaseFill = !prefs.useSystemWallpaper && homeBmp == null && !showDrawerLayer
+  val needsFallbackBaseFill = !prefs.useSystemWallpaper && homeBmp == null
   Box(
     modifier = Modifier
       .fillMaxSize()
@@ -238,28 +239,14 @@ fun LauncherRoot(
         if (needsFallbackBaseFill) Modifier.background(MistColors.NearBlack) else Modifier
       )
   ) {
-    // 1. Base sharp wallpaper layer (skipped entirely in Device System Wallpaper mode or when fully covered by pre-baked drawer backdrop)
-    if (showBaseWallpaper) {
-      if (homeBmp != null) {
-        Image(
-          bitmap = homeBmp,
-          contentDescription = stringResource(R.string.cd_home_wallpaper),
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize()
-        )
-      } else {
-        Image(
-          painter = painterResource(id = R.drawable.img_default_forest_wallpaper),
-          contentDescription = stringResource(R.string.cd_home_wallpaper),
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize()
-        )
-        Box(
-          modifier = Modifier
-            .fillMaxSize()
-            .background(BOTTOM_ATMOSPHERIC_SCRIM)
-        )
-      }
+    // 1. Base sharp wallpaper layer (skipped in Device System Wallpaper mode, while IO decode finishes, or when opaque drawer backdrop covers Home)
+    if (showBaseWallpaper && homeBmp != null) {
+      Image(
+        bitmap = homeBmp,
+        contentDescription = stringResource(R.string.cd_home_wallpaper),
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize()
+      )
     }
 
     // User-configurable wallpaper darkening veil (skipped when fully covered by opaque drawer backdrop)
@@ -316,9 +303,13 @@ fun LauncherRoot(
         onSearchActiveChange = { viewModel.setSearchActive(it) },
         onSearchQueryChange = { viewModel.updateSearchQuery(it) },
         onCloseDrawer = { viewModel.closeDrawer() },
-        onOpenCall = { viewModel.openCallFromBanner(it, context) },
-        onAnswerCall = { viewModel.answerCallFromBanner(it, context) },
-        onDeclineCall = { viewModel.declineCallFromBanner(it, context) },
+        onMediaTogglePlayPause = viewModel::toggleMediaPlayPause,
+        onMediaSkipPrevious = viewModel::skipMediaPrevious,
+        onMediaSkipNext = viewModel::skipMediaNext,
+        onMediaSeekTo = viewModel::seekMediaTo,
+        onMediaSeekRelative = viewModel::seekMediaRelative,
+        onMediaVolumeChange = viewModel::setMediaVolumePercent,
+        onMediaOpenPlayer = { viewModel.openActiveMediaPlayer(context) },
         modifier = Modifier.graphicsLayer {
           val p = drawerProgressState.value
           alpha = (p * 1.38f).coerceIn(0f, 1f)
@@ -369,11 +360,16 @@ fun LauncherRoot(
         onDateClick = { viewModel.openCalendarApp() },
         onRequestDefaultHome = onRequestDefaultHome,
         onStartTour = { viewModel.startWalkthrough() },
+        onOpenSetupWizard = { viewModel.startSetupWizard() },
         onDismissOnboarding = { viewModel.dismissOnboarding() },
         onDismissQuickActionsHint = { viewModel.dismissQuickActionsHint() },
-        onOpenCall = { viewModel.openCallFromBanner(it, context) },
-        onAnswerCall = { viewModel.answerCallFromBanner(it, context) },
-        onDeclineCall = { viewModel.declineCallFromBanner(it, context) }
+        onMediaTogglePlayPause = viewModel::toggleMediaPlayPause,
+        onMediaSkipPrevious = viewModel::skipMediaPrevious,
+        onMediaSkipNext = viewModel::skipMediaNext,
+        onMediaSeekTo = viewModel::seekMediaTo,
+        onMediaSeekRelative = viewModel::seekMediaRelative,
+        onMediaVolumeChange = viewModel::setMediaVolumePercent,
+        onMediaOpenPlayer = { viewModel.openActiveMediaPlayer(context) }
       )
     }
 
@@ -419,7 +415,13 @@ fun LauncherRoot(
         onOpenSystemNavigationSettings = { viewModel.openSystemNavigationSettings(context) },
         onOpenCallCompatibility = { viewModel.openCallCompatibilityDialog() },
         onRequestDefaultHome = onRequestDefaultHome,
+        onStartSetupWizard = { viewModel.startSetupWizard() },
         onStartWalkthrough = { viewModel.startWalkthrough() },
+        onSetMusicBannerEnabled = viewModel::setMusicBannerEnabled,
+        onSetMusicBannerShowInDrawer = viewModel::setMusicBannerShowInDrawer,
+        onSetMusicBannerShowWhenPaused = viewModel::setMusicBannerShowWhenPaused,
+        onSetMusicBannerAccentGlow = viewModel::setMusicBannerAccentGlow,
+        onOpenMusicAccessSetup = { viewModel.openMusicAccessSetup(context) },
         onClose = { viewModel.closeOverlay() }
       )
     }
@@ -526,13 +528,9 @@ fun LauncherRoot(
       )
     }
 
-    // 6d. Phone & WhatsApp Call Pop-up Compatibility Troubleshooter
+    // 6d. Phone & WhatsApp Call Pop-up Compatibility Troubleshooter (zero background service)
     if (uiState.showCallCompatibilityDialog) {
       CallCompatibilityDialog(
-        isCallListenerEnabled = uiState.isCallListenerEnabled,
-        liveCallBannerEnabled = prefs.liveCallBannerEnabled,
-        onSetLiveCallBannerEnabled = viewModel::setLiveCallBannerEnabled,
-        onRequestEnableCallListener = { viewModel.requestCallListenerSetup(context) },
         onOpenNotificationSettings = { pkg ->
           viewModel.openCallAppNotificationSettings(context, pkg)
         },
@@ -544,12 +542,11 @@ fun LauncherRoot(
       )
     }
 
-    // 6e. Google Play-compliant Prominent Disclosure for Gliss Live Call Banner
-    if (uiState.showCallBannerDisclosureDialog) {
-      CallBannerDisclosureDialog(
-        onAllow = { viewModel.acceptCallBannerDisclosure(context) },
-        onOpenAppInfo = { viewModel.openOwnAppInfo(context) },
-        onDecline = { viewModel.declineCallBannerDisclosure() }
+    // 6e. Play-compliant Prominent Disclosure for media-only Notification Access
+    if (uiState.showMusicAccessDisclosureDialog) {
+      MusicAccessDisclosureDialog(
+        onAllow = { viewModel.acceptMusicAccessDisclosure(context) },
+        onDecline = { viewModel.declineMusicAccessDisclosure() }
       )
     }
 
@@ -562,8 +559,42 @@ fun LauncherRoot(
       WalkthroughOverlay(
         currentStep = uiState.walkthroughStep,
         reducedMotion = prefs.effectiveReducedMotion,
+        swipeUpOpensDrawer = prefs.swipeUpOpensDrawer,
+        iconStyle = prefs.iconStyle,
+        performanceProfile = prefs.performanceProfile,
+        onSetSwipeUpOpensDrawer = viewModel::setSwipeUpOpensDrawer,
+        onOpenSetupWizard = { viewModel.startSetupWizard() },
         onStepChange = { viewModel.setWalkthroughStep(it) },
         onFinish = { viewModel.finishWalkthrough() }
+      )
+    }
+
+    // 7b. Post-Install Guided Setup & Preference Prompts
+    AnimatedVisibility(
+      visible = uiState.showSetupWizard,
+      enter = fadeIn(tween(quickDuration)),
+      exit = fadeOut(tween(quickDuration))
+    ) {
+      PostInstallSetupOverlay(
+        currentStep = uiState.setupStep,
+        preferences = prefs,
+        isDefaultLauncher = uiState.isDefaultLauncher,
+        onStepChange = { viewModel.setSetupStep(it) },
+        onSetSwipeUpOpensDrawer = viewModel::setSwipeUpOpensDrawer,
+        onSetHomeAlphabetVisibility = viewModel::setHomeAlphabetVisibility,
+        onSetShowLeftHiddenAlphabet = viewModel::setShowLeftHiddenAlphabet,
+        onSetIconStyle = viewModel::setIconStyle,
+        onSetUseSystemWallpaper = viewModel::setUseSystemWallpaper,
+        onSetGrayscaleWallpaper = viewModel::setGrayscaleWallpaper,
+        onSetTypographyStyle = viewModel::setTypographyStyle,
+        onSetPerformanceProfile = viewModel::setPerformanceProfile,
+        onSetShowDrawerTopSearchBar = viewModel::setShowDrawerTopSearchBar,
+        onSetHapticFeedback = viewModel::setHapticFeedback,
+        onRequestDefaultHome = onRequestDefaultHome,
+        onOpenCallCompatibility = { viewModel.openCallCompatibilityDialog() },
+        onFinishSetup = { viewModel.finishSetupWizard(startTourAfter = false, skipped = false) },
+        onFinishAndTakeTour = { viewModel.finishSetupWizard(startTourAfter = true, skipped = false) },
+        onSkipSetup = { viewModel.finishSetupWizard(startTourAfter = false, skipped = true) }
       )
     }
 
@@ -616,14 +647,6 @@ fun LauncherRoot(
   }
   }
 }
-
-private val BOTTOM_ATMOSPHERIC_SCRIM = Brush.verticalGradient(
-  colorStops = arrayOf(
-    0.0f to Color.Transparent,
-    0.55f to Color.Transparent,
-    1.0f to Color(0x780B0B0D)
-  )
-)
 
 private val DRAWER_SLIDE_ORIGIN = TransformOrigin(0.5f, 0.25f)
 

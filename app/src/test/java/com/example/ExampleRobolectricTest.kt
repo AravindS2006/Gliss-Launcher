@@ -52,18 +52,19 @@ class ExampleRobolectricTest {
     assertFalse(requested.contains(android.Manifest.permission.CALL_PHONE))
     assertFalse(requested.contains(android.Manifest.permission.QUERY_ALL_PACKAGES))
 
-    // Verify ONLY the two strictly scoped, optional system-helper services are declared
-    val services = pkgInfo.services?.toList().orEmpty()
-    assertEquals("Expected two scoped optional system services", 2, services.size)
-    val byName = services.associateBy { it.name }
-
-    val lockService = byName.getValue("com.example.platform.GlissLockAccessibilityService")
+    // Verify ONLY the two strictly scoped, optional services are declared:
+    // 1. GlissLockAccessibilityService (not exported, one-tap screen lock)
+    // 2. GlissMediaListenerService (exported, media-only NotificationListenerService with no-op notification callbacks)
+    val services = pkgInfo.services?.toList().orEmpty().sortedBy { it.name }
+    assertEquals("Expected only the two optional Gliss services, found: ${services.map { it.name }}", 2, services.size)
+    val lockService = services.single { it.name == "com.example.platform.GlissLockAccessibilityService" }
     assertFalse("Accessibility service must not be exported", lockService.exported)
     assertEquals(android.Manifest.permission.BIND_ACCESSIBILITY_SERVICE, lockService.permission)
 
-    val callService = byName.getValue("com.example.platform.GlissCallListenerService")
-    assertTrue("NotificationListenerService must be exported with BIND_NOTIFICATION_LISTENER_SERVICE", callService.exported)
-    assertEquals(android.Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE, callService.permission)
+    val mediaService = services.single { it.name == "com.example.platform.GlissMediaListenerService" }
+    assertTrue("Media NotificationListenerService must be exported for system binding", mediaService.exported)
+    assertEquals(android.Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE, mediaService.permission)
+    assertFalse(services.any { it.name.contains("CallListener", ignoreCase = true) })
 
     val receiverPermissions = pkgInfo.receivers?.mapNotNull { it.permission }.orEmpty()
     assertFalse(receiverPermissions.contains(android.Manifest.permission.BIND_DEVICE_ADMIN))

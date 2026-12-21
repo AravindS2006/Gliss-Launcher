@@ -7,6 +7,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.data.preferences.IconStyle
+import com.example.data.preferences.PerformanceProfile
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +48,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -87,12 +93,16 @@ private data class WalkthroughStep(
   val anchor: SpatialAnchor
 )
 
-private val WALKTHROUGH_STEPS = listOf(
+private fun buildWalkthroughSteps(
+  swipeUpOpensDrawer: Boolean,
+  iconStyle: IconStyle,
+  performanceProfile: PerformanceProfile
+): List<WalkthroughStep> = listOf(
   WalkthroughStep(
     badge = "Atmosphere & Efficiency",
     title = "Pure Calm, Zero Battery Drain",
-    description = "Gliss Launcher caches pre-scaled wallpapers and frosted drawer layers off the main thread so your Home screen stays featherlight with zero background polling.",
-    tip = "Tip: Press & hold the bottom-right button anytime to open Quick Actions.",
+    description = "Active theme: ${iconStyle.displayName} · ${performanceProfile.displayName}. Gliss pre-scales wallpapers and frosted layers off the main thread with zero background polling.",
+    tip = "Switch theme, icon style, or Ultra-Smooth vs Low Power anytime in Setup or Preferences.",
     icon = Icons.Outlined.BatteryChargingFull,
     anchor = SpatialAnchor.CENTER
   ),
@@ -105,10 +115,18 @@ private val WALKTHROUGH_STEPS = listOf(
     anchor = SpatialAnchor.TOP_LEFT
   ),
   WalkthroughStep(
-    badge = "Left & Right Edges",
-    title = "Dual-Edge Curved Wave",
-    description = "Swipe or touch along the visible right A–Z rail—or the hidden left edge—to glide the single alphabetic drawer list directly to any app.",
-    tip = "Direct vertical swipes stay calm; only the edge rails open App Library.",
+    badge = "How to Open App Library",
+    title = if (swipeUpOpensDrawer) {
+      "A–Z Edge Slide & Swipe Up Active"
+    } else {
+      "Slide A–Z Edge (Swipe Up Is OFF)"
+    },
+    description = if (swipeUpOpensDrawer) {
+      "Both gestures are enabled: swipe up anywhere on Home to open all apps, or slide along the right A–Z rail (or hidden left edge) to jump straight to any letter."
+    } else {
+      "Important: By default, swiping up on Home does NOT open the app drawer. Instead, slide or tap along the visible right A–Z rail (or hidden left edge) to open & jump straight to any app."
+    },
+    tip = "Prefer classic swipe-up? Switch modes right below.",
     icon = Icons.Outlined.Gesture,
     anchor = SpatialAnchor.BOTH_EDGES
   ),
@@ -122,27 +140,36 @@ private val WALKTHROUGH_STEPS = listOf(
   ),
   WalkthroughStep(
     badge = "Bottom-Right Control",
-    title = "One-Tap Lock & Quick Actions",
-    description = "Tap Power to lock your screen using an installed Lock Screen app first, or Gliss's optional Accessibility Lock. If you decline, it becomes Preferences—and holding it always opens Quick Actions.",
-    tip = "Hold the bottom-right button anytime to open Quick Actions.",
+    title = "Hold for Preferences & Quick Actions",
+    description = "Tap Power to lock your screen (or Preferences if unlinked). Press & hold the bottom-right button anytime to open Gliss Preferences, Calls & Pop-ups setup, and Quick Actions.",
+    tip = "If Phone or WhatsApp incoming call pop-ups hide over Gliss, open Preferences → Calls & Pop-ups.",
     icon = Icons.Rounded.PowerSettingsNew,
     anchor = SpatialAnchor.BOTTOM_RIGHT
   )
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WalkthroughOverlay(
   currentStep: Int,
   reducedMotion: Boolean = false,
+  swipeUpOpensDrawer: Boolean = false,
+  iconStyle: IconStyle = IconStyle.PURE_MONO,
+  performanceProfile: PerformanceProfile = PerformanceProfile.ULTRA_SMOOTH,
+  onSetSwipeUpOpensDrawer: (Boolean) -> Unit = {},
+  onOpenSetupWizard: () -> Unit = {},
   onStepChange: (Int) -> Unit,
   onFinish: () -> Unit
 ) {
   BackHandler(onBack = onFinish)
   val haptics = LocalMistHaptics.current
+  val steps = remember(swipeUpOpensDrawer, iconStyle, performanceProfile) {
+    buildWalkthroughSteps(swipeUpOpensDrawer, iconStyle, performanceProfile)
+  }
 
   val pagerState = rememberPagerState(
-    initialPage = currentStep.coerceIn(0, WALKTHROUGH_STEPS.lastIndex),
-    pageCount = { WALKTHROUGH_STEPS.size }
+    initialPage = currentStep.coerceIn(0, steps.lastIndex),
+    pageCount = { steps.size }
   )
   val scope = rememberCoroutineScope()
 
@@ -166,7 +193,7 @@ fun WalkthroughOverlay(
     }
   }
 
-  val activeStep = WALKTHROUGH_STEPS[pagerState.currentPage]
+  val activeStep = steps[pagerState.currentPage]
   val cardShape = remember { RoundedCornerShape(26.dp) }
 
   Box(
@@ -224,7 +251,7 @@ fun WalkthroughOverlay(
               .padding(horizontal = 10.dp, vertical = 4.dp)
           ) {
             Text(
-              text = "TOUR · ${pagerState.currentPage + 1} / ${WALKTHROUGH_STEPS.size}",
+              text = "TOUR · ${pagerState.currentPage + 1} / ${steps.size}",
               fontFamily = FunctionalSansFontFamily,
               fontWeight = FontWeight.SemiBold,
               fontSize = 10.5.sp,
@@ -242,7 +269,7 @@ fun WalkthroughOverlay(
               onFinish()
             },
             modifier = Modifier
-              .heightIn(min = 40.dp)
+              .heightIn(min = 48.dp)
               .testTag("walkthrough_skip_button")
           ) {
             Text(
@@ -265,7 +292,7 @@ fun WalkthroughOverlay(
             .fillMaxWidth()
             .testTag("walkthrough_pager")
         ) { pageIndex ->
-          val step = WALKTHROUGH_STEPS[pageIndex]
+          val step = steps[pageIndex]
           Column(
             modifier = Modifier
               .fillMaxWidth()
@@ -306,8 +333,8 @@ fun WalkthroughOverlay(
             Text(
               text = step.title,
               fontFamily = EditorialDisplayFontFamily,
-              fontSize = 26.sp,
-              lineHeight = 30.sp,
+              fontSize = 25.sp,
+              lineHeight = 29.sp,
               color = MistColors.PureWhite,
               modifier = if (pageIndex == pagerState.currentPage) {
                 Modifier.testTag("walkthrough_step_title")
@@ -321,29 +348,69 @@ fun WalkthroughOverlay(
             Text(
               text = step.description,
               fontFamily = FunctionalSansFontFamily,
-              fontSize = 13.5.sp,
-              lineHeight = 20.sp,
+              fontSize = 13.sp,
+              lineHeight = 19.sp,
               color = MistColors.OffWhite.copy(alpha = 0.88f)
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Concise Frosted Tip Callout
-            Box(
-              modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0x16FFFFFF))
-                .border(0.6.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-              Text(
-                text = step.tip,
-                fontFamily = FunctionalSansFontFamily,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                color = MistColors.FrostedGrey
-              )
+            // Interactive choices directly inside key tour steps
+            if (pageIndex == 2) {
+              FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                WalkthroughChoicePill(
+                  label = "Alphabet Slide Only",
+                  selected = !swipeUpOpensDrawer,
+                  testTag = "walkthrough_drawer_slide_only",
+                  onClick = {
+                    haptics.trigger(MistHapticEvent.CONFIRM)
+                    onSetSwipeUpOpensDrawer(false)
+                  }
+                )
+                WalkthroughChoicePill(
+                  label = "Swipe Up & Slide",
+                  selected = swipeUpOpensDrawer,
+                  testTag = "walkthrough_drawer_swipe_and_slide",
+                  onClick = {
+                    haptics.trigger(MistHapticEvent.CONFIRM)
+                    onSetSwipeUpOpensDrawer(true)
+                  }
+                )
+              }
+            } else {
+              // Concise Frosted Tip Callout
+              Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(Color(0x16FFFFFF))
+                  .border(0.6.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
+                  .padding(horizontal = 14.dp, vertical = 10.dp)
+              ) {
+                Text(
+                  text = step.tip,
+                  fontFamily = FunctionalSansFontFamily,
+                  fontSize = 12.sp,
+                  lineHeight = 17.sp,
+                  color = MistColors.FrostedGrey
+                )
+                if (pageIndex == 0) {
+                  WalkthroughChoicePill(
+                    label = "Open Theme & Mode Setup",
+                    selected = false,
+                    testTag = "walkthrough_open_setup_button",
+                    onClick = {
+                      haptics.trigger(MistHapticEvent.TAP_LIGHT)
+                      onOpenSetupWizard()
+                    }
+                  )
+                }
+              }
             }
           }
         }
@@ -356,7 +423,7 @@ fun WalkthroughOverlay(
           horizontalArrangement = Arrangement.Center,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          WALKTHROUGH_STEPS.indices.forEach { idx ->
+          steps.indices.forEach { idx ->
             val selected = idx == pagerState.currentPage
             Box(
               modifier = Modifier
@@ -414,7 +481,7 @@ fun WalkthroughOverlay(
             Spacer(modifier = Modifier.width(4.dp))
           }
 
-          val isLastStep = pagerState.currentPage == WALKTHROUGH_STEPS.lastIndex
+          val isLastStep = pagerState.currentPage == steps.lastIndex
           Button(
             onClick = {
               if (isLastStep) {
@@ -422,7 +489,7 @@ fun WalkthroughOverlay(
                 onFinish()
               } else {
                 haptics.trigger(MistHapticEvent.TAP_LIGHT)
-                val target = (pagerState.currentPage + 1).coerceAtMost(WALKTHROUGH_STEPS.lastIndex)
+                val target = (pagerState.currentPage + 1).coerceAtMost(steps.lastIndex)
                 scope.launch {
                   if (reducedMotion) pagerState.scrollToPage(target)
                   else pagerState.animateScrollToPage(target)
@@ -552,6 +619,46 @@ private fun SpatialBeaconPill(
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       color = MistColors.PureWhite
+    )
+  }
+}
+
+@Composable
+private fun WalkthroughChoicePill(
+  label: String,
+  selected: Boolean,
+  testTag: String,
+  onClick: () -> Unit
+) {
+  val shape = RoundedCornerShape(10.dp)
+  Box(
+    modifier = Modifier
+      .testTag(testTag)
+      .minimumInteractiveComponentSize()
+      .heightIn(min = 38.dp)
+      .clip(shape)
+      .background(if (selected) MistColors.PureWhite else MistColors.SecondaryCharcoal.copy(alpha = 0.72f))
+      .border(
+        width = 0.75.dp,
+        color = if (selected) MistColors.PureWhite else MistColors.FrostedPanelBorder,
+        shape = shape
+      )
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = ripple(bounded = true),
+        onClick = onClick
+      )
+      .padding(horizontal = 12.dp, vertical = 8.dp),
+    contentAlignment = Alignment.Center
+  ) {
+    Text(
+      text = label,
+      fontFamily = FunctionalSansFontFamily,
+      fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+      fontSize = 12.sp,
+      maxLines = 1,
+      softWrap = false,
+      color = if (selected) MistColors.NearBlack else MistColors.OffWhite
     )
   }
 }

@@ -11,9 +11,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.platform.DefaultLauncherHelper
 import com.example.ui.LauncherRoot
 import com.example.ui.LauncherViewModel
@@ -77,9 +77,9 @@ class MainActivity : ComponentActivity() {
 
     setContent {
       MistLauncherTheme {
-        // Keep the lightweight StateFlow collector attached across onStop/onStart (Compose automatically
-        // pauses frame scheduling while stopped) so Recents transitions never tear down & re-subscribe UI state.
-        val uiState by viewModel.uiState.collectAsState()
+        // Lifecycle-aware collection suspends StateFlow emissions whenever Gliss is stopped
+        // (during calls or foreground apps), saving wakeups and Battery Saver CPU budget.
+        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
         LauncherRoot(
           uiState = uiState,
           iconCache = viewModel.iconCache,

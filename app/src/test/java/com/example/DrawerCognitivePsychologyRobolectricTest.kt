@@ -46,7 +46,9 @@ class DrawerCognitivePsychologyRobolectricTest {
   private val resetPreferencesRule = object : ExternalResource() {
     override fun before() {
       runBlocking {
-        PreferencesRepository(ApplicationProvider.getApplicationContext()).resetAllForTest()
+        val repo = PreferencesRepository(ApplicationProvider.getApplicationContext())
+        repo.resetAllForTest()
+        repo.setSetupCompleted(true)
       }
     }
   }

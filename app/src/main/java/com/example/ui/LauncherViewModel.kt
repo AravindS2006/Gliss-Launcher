@@ -29,13 +29,14 @@ import com.example.data.preferences.QuickActionMode
 import com.example.data.preferences.TypographyStyle
 import com.example.data.wallpaper.ProcessedWallpaper
 import com.example.data.wallpaper.WallpaperProcessor
-import com.example.platform.ActiveCallInfo
 import com.example.platform.CallCompatibilityHelper
-import com.example.platform.CallStateRegistry
 import com.example.platform.DefaultLauncherHelper
-import com.example.platform.GlissCallListenerService
 import com.example.platform.GlissLockAccessibilityService
+import com.example.platform.GlissMediaListenerService
+import com.example.platform.GlissMediaSessionController
 import com.example.platform.LockScreenAppHelper
+import com.example.platform.MediaPlaybackRegistry
+import com.example.platform.NowPlayingMediaState
 import com.example.platform.SystemActionsHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -124,15 +125,17 @@ data class LauncherUiState(
   val showLockAppPickerDialog: Boolean = false,
   val showAccessibilityDisclosureDialog: Boolean = false,
   val showCallCompatibilityDialog: Boolean = false,
-  val showCallBannerDisclosureDialog: Boolean = false,
+  val showMusicAccessDisclosureDialog: Boolean = false,
+  val showSetupWizard: Boolean = false,
+  val setupStep: Int = 0,
   val showWalkthrough: Boolean = false,
   val walkthroughStep: Int = 0,
   val activeOverlay: LauncherOverlay = LauncherOverlay.NONE,
   val contextMenuApp: AppInfo? = null,
   val isDefaultLauncher: Boolean = false,
   val isAccessibilityLockEnabled: Boolean = false,
-  val isCallListenerEnabled: Boolean = false,
-  val activeCall: ActiveCallInfo? = null,
+  val isMediaListenerEnabled: Boolean = false,
+  val activeMedia: NowPlayingMediaState? = null,
   val linkedLockApp: AppInfo? = null,
   val suggestedLockApps: List<AppInfo> = emptyList(),
   val preferences: LauncherPreferences = LauncherPreferences(),
@@ -172,8 +175,10 @@ private data class TransientUiState(
   val showLockAppPickerDialog: Boolean = false,
   val showAccessibilityDisclosureDialog: Boolean = false,
   val showCallCompatibilityDialog: Boolean = false,
-  val showCallBannerDisclosureDialog: Boolean = false,
+  val showMusicAccessDisclosureDialog: Boolean = false,
   val launchLockAppAfterPick: Boolean = false,
+  val showSetupWizard: Boolean = false,
+  val setupStep: Int = 0,
   val showWalkthrough: Boolean = false,
   val walkthroughStep: Int = 0,
   val activeOverlay: LauncherOverlay = LauncherOverlay.NONE,
@@ -182,7 +187,7 @@ private data class TransientUiState(
   val contextMenuApp: AppInfo? = null,
   val isDefaultLauncher: Boolean = false,
   val isAccessibilityLockEnabled: Boolean = false,
-  val isCallListenerEnabled: Boolean = false,
+  val isMediaListenerEnabled: Boolean = false,
   val statusMessage: String? = null
 )
 
@@ -195,14 +200,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   }
   private val preferencesRepository = PreferencesRepository(appContext)
   private val wallpaperProcessor = WallpaperProcessor(appContext)
+  private val mediaController = GlissMediaSessionController(appContext)
 
-  private val transientState = MutableStateFlow(
-    TransientUiState(
-      isDefaultLauncher = DefaultLauncherHelper.isDefaultLauncher(appContext),
-      isAccessibilityLockEnabled = GlissLockAccessibilityService.isServiceEnabled(appContext),
-      isCallListenerEnabled = GlissCallListenerService.isListenerEnabled(appContext)
-    )
-  )
+  // Zero synchronous Binder IPCs on the UI thread during ViewModel construction; populated asynchronously in init.
+  private val transientState = MutableStateFlow(TransientUiState())
   private val wallpaperState = MutableStateFlow(
     ProcessedWallpaper(homeBitmap = null, drawerBlurredBitmap = null, isTopBright = true)
   )
@@ -341,14 +342,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     effectivePreferences,
     wallpaperState,
     transientState,
-    CallStateRegistry.activeCalls
-  ) { derived, prefs, wallpaper, transient, activeCalls ->
+    MediaPlaybackRegistry.activeMedia
+  ) { derived, prefs, wallpaper, transient, activeMedia ->
     val searchResults = if (transient.isSearchActive) {
       AppIndexHelper.filterApps(derived.visibleApps, transient.searchQuery)
     } else {
       emptyList()
     }
-    val visibleActiveCall = if (prefs.liveCallBannerEnabled) activeCalls.firstOrNull() else null
 
     LauncherUiState(
       isLoading = derived.loading,
@@ -370,15 +370,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       showLockAppPickerDialog = transient.showLockAppPickerDialog,
       showAccessibilityDisclosureDialog = transient.showAccessibilityDisclosureDialog,
       showCallCompatibilityDialog = transient.showCallCompatibilityDialog,
-      showCallBannerDisclosureDialog = transient.showCallBannerDisclosureDialog,
+      showMusicAccessDisclosureDialog = transient.showMusicAccessDisclosureDialog,
+      showSetupWizard = transient.showSetupWizard,
+      setupStep = transient.setupStep,
       showWalkthrough = transient.showWalkthrough,
       walkthroughStep = transient.walkthroughStep,
       activeOverlay = transient.activeOverlay,
       contextMenuApp = transient.contextMenuApp,
       isDefaultLauncher = transient.isDefaultLauncher,
       isAccessibilityLockEnabled = transient.isAccessibilityLockEnabled,
-      isCallListenerEnabled = transient.isCallListenerEnabled,
-      activeCall = visibleActiveCall,
+      isMediaListenerEnabled = transient.isMediaListenerEnabled,
+      activeMedia = activeMedia,
       linkedLockApp = derived.linkedLockApp,
       suggestedLockApps = derived.suggestedLockApps,
       preferences = prefs,
@@ -396,6 +398,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // Keep Battery Saver receiver registered for the ViewModel lifetime (rare broadcast) so opening
     // and closing Recent Apps never executes blocking AMS register/unregister Binder IPCs on UI thread.
     registerBatterySaverReceiver()
+    GlissMediaListenerService.connectionListener = { connected ->
+      if (connected) {
+        refreshSystemStatus(force = true)
+      }
+    }
+    refreshSystemStatus(force = true)
+
+    // Bind active MediaSession listeners strictly while Gliss is foregrounded, enabled, and permitted.
+    viewModelScope.launch {
+      combine(
+        isForegroundFlow,
+        effectivePreferences.map { it.musicBannerEnabled }.distinctUntilChanged(),
+        transientState.map { it.isMediaListenerEnabled }.distinctUntilChanged()
+      ) { foreground, bannerEnabled, listenerEnabled ->
+        foreground && bannerEnabled && listenerEnabled
+      }.distinctUntilChanged().collect { shouldListen ->
+        mediaController.setActive(shouldListen)
+      }
+    }
+
+    viewModelScope.launch {
+      val firstPrefs = preferencesRepository.preferences.first()
+      if (!firstPrefs.setupCompleted) {
+        transientState.update { it.copy(showSetupWizard = true, setupStep = 0) }
+      }
+    }
 
     viewModelScope.launch {
       val (apps, prefs) = combine(appRepository.apps, preferencesRepository.preferences) { a, p ->
@@ -484,9 +512,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Foreground-only, featherlight icon prewarm in Ultra-Smooth mode:
-    // - Never runs while user is in another app or screen is off (cancelled immediately on onAppStop).
-    // - Decoupled from recentApps so launching an app never restarts prewarming.
-    // - Delays 1.2s after Home launch and caps at 28 icons on a 2-thread IO pool so it never slows the phone.
+    // - Never runs while user is in another app, Battery Saver / Low Power is active, or screen pauses.
+    // - Delays 1.6s after Home settles and caps at 16 icons on a 2-thread IO pool so it never competes with calls or animations.
     viewModelScope.launch {
       combine(
         derivedAppsFlow.map { it.homeShortcutApps to it.visibleApps }.distinctUntilChanged(),
@@ -499,14 +526,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       }.collectLatest { input ->
         iconCache.setLowMemoryCap(input.powerSaver)
         if (!input.foreground || input.powerSaver || input.visibleApps.isEmpty()) return@collectLatest
-        kotlinx.coroutines.delay(1_200L)
-        val prioritized = LinkedHashMap<String, AppInfo>(32)
+        kotlinx.coroutines.delay(1_600L)
+        if (!isForegroundFlow.value) return@collectLatest
+        val prioritized = LinkedHashMap<String, AppInfo>(20)
         for (app in input.homeApps) prioritized[app.componentKey] = app
         for (app in input.visibleApps) {
-          if (prioritized.size >= 28) break
+          if (prioritized.size >= 16) break
           prioritized[app.componentKey] = app
         }
-        iconCache.prewarm(prioritized.values.toList(), input.style, maxCount = 28)
+        iconCache.prewarm(prioritized.values.toList(), input.style, maxCount = 16)
       }
     }
   }
@@ -583,14 +611,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   fun onTrimMemory(level: Int) {
     // Keep pre-warmed icons & wallpaper bitmaps alive across normal app-switches and Recents
     // (TRIM_MEMORY_UI_HIDDEN=20 / TRIM_MEMORY_BACKGROUND=40); only evict under real memory pressure.
-    if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
+    @Suppress("DEPRECATION")
+    val isModeratePressure = level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
       level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
-    ) {
+    @Suppress("DEPRECATION")
+    val isCriticalPressure = level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
+      level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+
+    if (isModeratePressure) {
       iconCache.trimForMemoryPressure()
+      mediaController.clearArtworkCache()
     }
-    if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
-      level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
-    ) {
+    if (isCriticalPressure) {
       wallpaperProcessor.trimCache()
     }
   }
@@ -630,22 +662,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       return
     }
     lastStatusRefreshElapsedMs = now
-    // Offload AccessibilityManager + Settings.Secure + RoleManager Binder IPCs to Dispatchers.IO
-    // so resuming Home or returning from Recents never stalls the UI thread.
+    // Offload AccessibilityManager + RoleManager Binder IPCs to Dispatchers.IO
+    // so resuming Home or returning from calls/Recents never stalls the UI thread.
     viewModelScope.launch(Dispatchers.IO) {
       val isDefault = knownDefaultLauncher ?: DefaultLauncherHelper.isDefaultLauncher(appContext)
       val accessibilityEnabled = GlissLockAccessibilityService.isServiceEnabled(appContext)
-      val callListenerEnabled = GlissCallListenerService.isListenerEnabled(appContext)
+      val mediaListenerEnabled = GlissMediaListenerService.isListenerEnabled(appContext)
       val current = transientState.value
       if (current.isDefaultLauncher != isDefault ||
         current.isAccessibilityLockEnabled != accessibilityEnabled ||
-        current.isCallListenerEnabled != callListenerEnabled
+        current.isMediaListenerEnabled != mediaListenerEnabled
       ) {
         transientState.update {
           it.copy(
             isDefaultLauncher = isDefault,
             isAccessibilityLockEnabled = accessibilityEnabled,
-            isCallListenerEnabled = callListenerEnabled
+            isMediaListenerEnabled = mediaListenerEnabled
           )
         }
       }
@@ -668,7 +700,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         showLockAppPickerDialog = false,
         showAccessibilityDisclosureDialog = false,
         showCallCompatibilityDialog = false,
-        showCallBannerDisclosureDialog = false,
+        showMusicAccessDisclosureDialog = false,
         launchLockAppAfterPick = false,
         showWalkthrough = false,
         activeOverlay = LauncherOverlay.NONE,
@@ -1031,6 +1063,42 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     transientState.update { it.copy(contextMenuApp = null) }
   }
 
+  fun startSetupWizard(initialStep: Int = 0) {
+    transientState.update {
+      it.copy(
+        isDrawerOpen = false,
+        drawerJumpTarget = null,
+        isSearchActive = false,
+        showQuickActions = false,
+        showWalkthrough = false,
+        activeOverlay = LauncherOverlay.NONE,
+        overlayReturnTo = LauncherOverlay.NONE,
+        contextMenuApp = null,
+        showSetupWizard = true,
+        setupStep = initialStep.coerceIn(0, 3)
+      )
+    }
+  }
+
+  fun setSetupStep(step: Int) {
+    transientState.update { it.copy(setupStep = step.coerceIn(0, 3)) }
+  }
+
+  fun finishSetupWizard(startTourAfter: Boolean = false, skipped: Boolean = false) {
+    transientState.update {
+      it.copy(
+        showSetupWizard = false,
+        setupStep = 0,
+        showWalkthrough = startTourAfter,
+        walkthroughStep = 0,
+        statusMessage = if (skipped) "You can re-open Setup anytime in Preferences" else null
+      )
+    }
+    viewModelScope.launch {
+      preferencesRepository.setSetupCompleted(true)
+    }
+  }
+
   fun startWalkthrough(initialStep: Int = 0) {
     transientState.update {
       it.copy(
@@ -1038,6 +1106,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         drawerJumpTarget = null,
         isSearchActive = false,
         showQuickActions = false,
+        showSetupWizard = false,
         activeOverlay = LauncherOverlay.NONE,
         overlayReturnTo = LauncherOverlay.NONE,
         contextMenuApp = null,
@@ -1059,19 +1128,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun launchApp(app: AppInfo, context: Context = appContext) {
-    // If the tapped app currently owns an active/ringing call notification, bring the active
-    // call UI forward instead of resetting the task to the main dialpad or chat tab.
-    val matchingActiveCall = uiState.value.activeCall?.takeIf { it.packageName == app.packageName }
-    if (matchingActiveCall != null) {
-      val resumed = CallCompatibilityHelper.sendCallPendingIntent(
-        context = context,
-        pendingIntent = matchingActiveCall.bestOpenIntent,
-        fallbackPackage = app.packageName,
-        allowPackageFallback = false
-      ) || appRepository.launchPackageResumingExistingTask(app.packageName, context)
-      if (resumed) return
-    }
-
     val launched = appRepository.launchApp(app, context)
     if (launched) {
       // Defer DataStore persistence slightly on IO so disk I/O & state rebuild never contend
@@ -1087,96 +1143,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
-  fun openCallFromBanner(call: ActiveCallInfo, context: Context = appContext) {
-    val opened = CallCompatibilityHelper.sendCallPendingIntent(
-      context = context,
-      pendingIntent = call.bestOpenIntent,
-      fallbackPackage = call.packageName,
-      allowPackageFallback = false
-    ) || appRepository.launchPackageResumingExistingTask(call.packageName, context)
-    if (!opened) {
-      transientState.update {
-        it.copy(statusMessage = "Could not open ${call.appLabel} call screen.")
-      }
-    }
-  }
-
-  fun answerCallFromBanner(call: ActiveCallInfo, context: Context = appContext) {
-    val answered = CallCompatibilityHelper.sendCallPendingIntent(
-      context = context,
-      pendingIntent = call.answerIntent,
-      fallbackPackage = call.packageName,
-      allowPackageFallback = false
-    )
-    if (!answered) {
-      openCallFromBanner(call, context)
-    }
-  }
-
-  fun declineCallFromBanner(call: ActiveCallInfo, context: Context = appContext) {
-    val declined = CallCompatibilityHelper.sendCallPendingIntent(
-      context = context,
-      pendingIntent = call.declineIntent,
-      fallbackPackage = call.packageName,
-      allowPackageFallback = false
-    )
-    if (declined) {
-      CallStateRegistry.removeByKey(call.key)
-    } else {
-      openCallFromBanner(call, context)
-    }
-  }
-
   fun openCallCompatibilityDialog() {
-    val listenerEnabled = GlissCallListenerService.isListenerEnabled(appContext)
     transientState.update {
-      it.copy(
-        showCallCompatibilityDialog = true,
-        isCallListenerEnabled = listenerEnabled
-      )
+      it.copy(showCallCompatibilityDialog = true)
     }
   }
 
   fun dismissCallCompatibilityDialog() {
     transientState.update { it.copy(showCallCompatibilityDialog = false) }
-  }
-
-  fun requestCallListenerSetup(context: Context = appContext) {
-    val enabled = GlissCallListenerService.isListenerEnabled(context)
-    transientState.update { it.copy(isCallListenerEnabled = enabled) }
-    if (enabled) {
-      val opened = runCatching {
-        context.startActivity(GlissCallListenerService.createNotificationListenerSettingsIntent(context))
-      }.isSuccess
-      if (!opened) {
-        transientState.update { it.copy(statusMessage = "Notification Access settings unavailable.") }
-      }
-    } else {
-      transientState.update {
-        it.copy(
-          showCallCompatibilityDialog = false,
-          showCallBannerDisclosureDialog = true
-        )
-      }
-    }
-  }
-
-  fun acceptCallBannerDisclosure(context: Context = appContext) {
-    transientState.update { it.copy(showCallBannerDisclosureDialog = false) }
-    val opened = runCatching {
-      context.startActivity(GlissCallListenerService.createNotificationListenerSettingsIntent(context))
-    }.isSuccess
-    if (!opened) {
-      transientState.update { it.copy(statusMessage = "Could not open Notification Access settings.") }
-    } else {
-      transientState.update {
-        it.copy(statusMessage = "Find \"Gliss Launcher\" and turn ON Notification access")
-      }
-    }
-  }
-
-  fun declineCallBannerDisclosure() {
-    transientState.update { it.copy(showCallBannerDisclosureDialog = false) }
   }
 
   fun openCallAppNotificationSettings(context: Context = appContext, packageName: String) {
@@ -1195,10 +1169,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     if (!CallCompatibilityHelper.openAppInfoSettings(context, packageName)) {
       transientState.update { it.copy(statusMessage = "App Info unavailable.") }
     }
-  }
-
-  fun setLiveCallBannerEnabled(enabled: Boolean) {
-    viewModelScope.launch { preferencesRepository.setLiveCallBannerEnabled(enabled) }
   }
 
   fun clearStatusMessage() {
@@ -1391,9 +1361,79 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { preferencesRepository.setQuickActionMode(mode) }
   }
 
+  fun setMusicBannerEnabled(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setMusicBannerEnabled(enabled) }
+    if (!enabled) {
+      mediaController.setActive(false)
+    }
+  }
+
+  fun setMusicBannerShowInDrawer(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setMusicBannerShowInDrawer(enabled) }
+  }
+
+  fun setMusicBannerShowWhenPaused(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setMusicBannerShowWhenPaused(enabled) }
+  }
+
+  fun setMusicBannerAccentGlow(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setMusicBannerAccentGlow(enabled) }
+  }
+
+  fun openMusicAccessSetup(context: Context = appContext) {
+    val enabled = GlissMediaListenerService.isListenerEnabled(context)
+    transientState.update { it.copy(isMediaListenerEnabled = enabled) }
+    if (enabled) {
+      val opened = runCatching {
+        context.startActivity(GlissMediaListenerService.createNotificationListenerSettingsIntent(context))
+      }.isSuccess
+      if (!opened) {
+        transientState.update { it.copy(statusMessage = "Notification Access settings unavailable.") }
+      }
+    } else {
+      transientState.update { it.copy(showMusicAccessDisclosureDialog = true) }
+    }
+  }
+
+  fun acceptMusicAccessDisclosure(context: Context = appContext) {
+    transientState.update { it.copy(showMusicAccessDisclosureDialog = false) }
+    val opened = runCatching {
+      context.startActivity(GlissMediaListenerService.createNotificationListenerSettingsIntent(context))
+    }.isSuccess
+    if (!opened) {
+      transientState.update { it.copy(statusMessage = "Could not open Notification Access settings.") }
+    } else {
+      transientState.update {
+        it.copy(statusMessage = "Enable \"Gliss Music Controls\" for active playback controls")
+      }
+    }
+  }
+
+  fun declineMusicAccessDisclosure() {
+    transientState.update { it.copy(showMusicAccessDisclosureDialog = false) }
+  }
+
+  fun toggleMediaPlayPause() = mediaController.togglePlayPause()
+
+  fun skipMediaNext() = mediaController.skipNext()
+
+  fun skipMediaPrevious() = mediaController.skipPrevious()
+
+  fun seekMediaTo(positionMs: Long) = mediaController.seekTo(positionMs)
+
+  fun seekMediaRelative(deltaMs: Long) = mediaController.seekRelative(deltaMs)
+
+  fun setMediaVolumePercent(percent: Int) = mediaController.setVolumePercent(percent)
+
+  fun openActiveMediaPlayer(context: Context = appContext) {
+    if (!mediaController.openActivePlayer(context)) {
+      transientState.update { it.copy(statusMessage = "Music player unavailable.") }
+    }
+  }
+
   private companion object {
-    const val APP_LIST_SAFETY_REFRESH_MS = 5 * 60_000L
-    const val STATUS_REFRESH_COOLDOWN_MS = 2_000L
+    const val APP_LIST_SAFETY_REFRESH_MS = 30 * 60_000L
+    const val STATUS_REFRESH_COOLDOWN_MS = 15_000L
   }
 
   fun dismissOnboarding() {
@@ -1402,6 +1442,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
   override fun onCleared() {
     super.onCleared()
+    GlissMediaListenerService.connectionListener = null
+    mediaController.release()
     appRepository.stopObserving()
     unregisterBatterySaverReceiver()
     iconCache.clear()

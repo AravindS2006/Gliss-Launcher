@@ -86,8 +86,8 @@ class WallpaperProcessor(private val context: Context) {
 
     // Use full 32-bit ARGB_8888 everywhere (eliminating 16-bit RGB_565 green/magenta contour banding
     // on dark & grayscale gradients) while keeping dimensions trim for fast GPU upload & low RAM.
-    val targetMaxDim = if (lowEffectsMode) 900 else 1080
-    val sourceBitmap = loadSourceBitmap(customPath, maxDimension = targetMaxDim)
+    val targetMaxDim = if (lowEffectsMode) 720 else 1080
+    val sourceBitmap = loadSourceBitmap(customPath, maxDimension = targetMaxDim, mutable = !grayscale)
       ?: return@withContext ProcessedWallpaper(null, null, isTopBright = true)
 
     val rawHome = renderOptimizedHomeBitmap(sourceBitmap, grayscale)
@@ -173,18 +173,26 @@ class WallpaperProcessor(private val context: Context) {
     }
   }
 
-  private fun loadSourceBitmap(customPath: String?, maxDimension: Int): Bitmap? {
+  private fun loadSourceBitmap(
+    customPath: String?,
+    maxDimension: Int,
+    mutable: Boolean = false
+  ): Bitmap? {
     if (!customPath.isNullOrBlank()) {
       val file = File(customPath)
       if (file.exists()) {
-        val decoded = decodeSampledFromFile(file, maxDimension)
+        val decoded = decodeSampledFromFile(file, maxDimension, mutable = mutable)
         if (decoded != null) return decoded
       }
     }
-    return decodeSampledFromResource(R.drawable.img_default_forest_wallpaper, maxDimension)
+    return decodeSampledFromResource(R.drawable.img_default_forest_wallpaper, maxDimension, mutable = mutable)
   }
 
-  private fun decodeSampledFromResource(resId: Int, maxDimension: Int): Bitmap? {
+  private fun decodeSampledFromResource(
+    resId: Int,
+    maxDimension: Int,
+    mutable: Boolean = false
+  ): Bitmap? {
     return try {
       val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
       BitmapFactory.decodeResource(context.resources, resId, bounds)
@@ -193,6 +201,7 @@ class WallpaperProcessor(private val context: Context) {
       val opts = BitmapFactory.Options().apply {
         inSampleSize = sampleSize
         inPreferredConfig = Bitmap.Config.ARGB_8888
+        inMutable = mutable
       }
       BitmapFactory.decodeResource(context.resources, resId, opts)
     } catch (_: OutOfMemoryError) {
@@ -202,7 +211,11 @@ class WallpaperProcessor(private val context: Context) {
     }
   }
 
-  private fun decodeSampledFromFile(file: File, maxDimension: Int): Bitmap? {
+  private fun decodeSampledFromFile(
+    file: File,
+    maxDimension: Int,
+    mutable: Boolean = false
+  ): Bitmap? {
     return try {
       val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
       BitmapFactory.decodeFile(file.absolutePath, bounds)
@@ -211,6 +224,7 @@ class WallpaperProcessor(private val context: Context) {
       val opts = BitmapFactory.Options().apply {
         inSampleSize = sampleSize
         inPreferredConfig = Bitmap.Config.ARGB_8888
+        inMutable = mutable
       }
       BitmapFactory.decodeFile(file.absolutePath, opts)
     } catch (_: OutOfMemoryError) {
@@ -340,6 +354,7 @@ class WallpaperProcessor(private val context: Context) {
     val h = bitmap.height.coerceAtLeast(1)
     val stepX = max(1, w / 12)
     val stepY = max(1, h / 12)
+    val rowPixels = IntArray(w)
 
     var topSum = 0.0
     var topCount = 0
@@ -350,9 +365,10 @@ class WallpaperProcessor(private val context: Context) {
 
     for (y in 0 until h step stepY) {
       val yFrac = y.toFloat() / h.toFloat()
+      bitmap.getPixels(rowPixels, 0, w, 0, y, w, 1)
       for (x in 0 until w step stepX) {
         val xFrac = x.toFloat() / w.toFloat()
-        val px = bitmap.getPixel(x, y)
+        val px = rowPixels[x]
         val lum = (0.299 * Color.red(px) + 0.587 * Color.green(px) + 0.114 * Color.blue(px)) / 255.0
 
         if (yFrac <= 0.26f && xFrac <= 0.70f) {

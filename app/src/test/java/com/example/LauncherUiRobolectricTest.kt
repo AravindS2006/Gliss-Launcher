@@ -45,9 +45,11 @@ class LauncherUiRobolectricTest {
   private val resetPreferencesRule = object : ExternalResource() {
     override fun before() {
       runBlocking {
-        com.example.data.preferences.PreferencesRepository(
+        val repo = com.example.data.preferences.PreferencesRepository(
           androidx.test.core.app.ApplicationProvider.getApplicationContext()
-        ).resetAllForTest()
+        )
+        repo.resetAllForTest()
+        repo.setSetupCompleted(true)
       }
     }
   }

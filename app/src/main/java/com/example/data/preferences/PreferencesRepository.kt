@@ -70,11 +70,15 @@ class PreferencesRepository(private val context: Context) {
     val QUICK_ACTION_MODE = stringPreferencesKey("quick_action_mode")
     val LOCK_APP_COMPONENT_KEY = stringPreferencesKey("lock_app_component_key")
     val ACCESSIBILITY_LOCK_DECLINED = booleanPreferencesKey("accessibility_lock_declined")
-    val LIVE_CALL_BANNER_ENABLED = booleanPreferencesKey("live_call_banner_enabled")
+    val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
     val ONBOARDING_DISMISSED = booleanPreferencesKey("onboarding_dismissed")
     val WALKTHROUGH_COMPLETED = booleanPreferencesKey("walkthrough_completed")
     val QUICK_ACTIONS_DISCOVERED = booleanPreferencesKey("quick_actions_discovered")
     val FAVORITES_SEEDED = booleanPreferencesKey("favorites_seeded")
+    val MUSIC_BANNER_ENABLED = booleanPreferencesKey("music_banner_enabled")
+    val MUSIC_BANNER_SHOW_IN_DRAWER = booleanPreferencesKey("music_banner_show_in_drawer")
+    val MUSIC_BANNER_SHOW_WHEN_PAUSED = booleanPreferencesKey("music_banner_show_when_paused")
+    val MUSIC_BANNER_ACCENT_GLOW = booleanPreferencesKey("music_banner_accent_glow")
   }
 
   val preferences: Flow<LauncherPreferences> = dataStore.data
@@ -123,11 +127,15 @@ class PreferencesRepository(private val context: Context) {
       quickActionMode = parseEnum(prefs[Keys.QUICK_ACTION_MODE], QuickActionMode.LOCK_SCREEN),
       lockAppComponentKey = prefs[Keys.LOCK_APP_COMPONENT_KEY]?.takeIf { it.isNotBlank() },
       accessibilityLockDeclined = prefs[Keys.ACCESSIBILITY_LOCK_DECLINED] ?: false,
-      liveCallBannerEnabled = prefs[Keys.LIVE_CALL_BANNER_ENABLED] ?: true,
+      setupCompleted = prefs[Keys.SETUP_COMPLETED] ?: false,
       onboardingDismissed = prefs[Keys.ONBOARDING_DISMISSED] ?: false,
       walkthroughCompleted = prefs[Keys.WALKTHROUGH_COMPLETED] ?: false,
       quickActionsDiscovered = prefs[Keys.QUICK_ACTIONS_DISCOVERED] ?: false,
-      favoritesSeeded = prefs[Keys.FAVORITES_SEEDED] ?: false
+      favoritesSeeded = prefs[Keys.FAVORITES_SEEDED] ?: false,
+      musicBannerEnabled = prefs[Keys.MUSIC_BANNER_ENABLED] ?: true,
+      musicBannerShowInDrawer = prefs[Keys.MUSIC_BANNER_SHOW_IN_DRAWER] ?: true,
+      musicBannerShowWhenPaused = prefs[Keys.MUSIC_BANNER_SHOW_WHEN_PAUSED] ?: false,
+      musicBannerAccentGlow = prefs[Keys.MUSIC_BANNER_ACCENT_GLOW] ?: true
     )
   }
 
@@ -328,8 +336,8 @@ class PreferencesRepository(private val context: Context) {
     dataStore.edit { it[Keys.ACCESSIBILITY_LOCK_DECLINED] = declined }
   }
 
-  suspend fun setLiveCallBannerEnabled(enabled: Boolean) {
-    dataStore.edit { it[Keys.LIVE_CALL_BANNER_ENABLED] = enabled }
+  suspend fun setSetupCompleted(completed: Boolean) {
+    dataStore.edit { it[Keys.SETUP_COMPLETED] = completed }
   }
 
   suspend fun setOnboardingDismissed(dismissed: Boolean) {
@@ -342,6 +350,22 @@ class PreferencesRepository(private val context: Context) {
 
   suspend fun setQuickActionsDiscovered(discovered: Boolean) {
     dataStore.edit { it[Keys.QUICK_ACTIONS_DISCOVERED] = discovered }
+  }
+
+  suspend fun setMusicBannerEnabled(enabled: Boolean) {
+    dataStore.edit { it[Keys.MUSIC_BANNER_ENABLED] = enabled }
+  }
+
+  suspend fun setMusicBannerShowInDrawer(enabled: Boolean) {
+    dataStore.edit { it[Keys.MUSIC_BANNER_SHOW_IN_DRAWER] = enabled }
+  }
+
+  suspend fun setMusicBannerShowWhenPaused(enabled: Boolean) {
+    dataStore.edit { it[Keys.MUSIC_BANNER_SHOW_WHEN_PAUSED] = enabled }
+  }
+
+  suspend fun setMusicBannerAccentGlow(enabled: Boolean) {
+    dataStore.edit { it[Keys.MUSIC_BANNER_ACCENT_GLOW] = enabled }
   }
 
   @androidx.annotation.VisibleForTesting

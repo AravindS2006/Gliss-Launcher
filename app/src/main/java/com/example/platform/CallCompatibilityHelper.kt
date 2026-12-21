@@ -1,7 +1,5 @@
 package com.example.platform
 
-import android.app.ActivityOptions
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -51,25 +49,25 @@ object CallCompatibilityHelper {
     return when {
       vendor.contains("vivo") || vendor.contains("iqoo") -> OemCallGuide(
         deviceFamily = "Vivo / iQOO (Funtouch OS / OriginOS)",
-        summary = "Vivo & iQOO link incoming call floating capsules to the stock launcher. Switching Home exposes stricter background pop-up & banner rules on Phone and WhatsApp.",
+        summary = "Vivo & iQOO aggressively pause background call screens under Battery Saver and link floating alerts to the stock launcher unless allowed on Phone & WhatsApp.",
         checklist = listOf(
           "Tap Pop-up below for Phone & WhatsApp → Incoming calls → enable Floating notifications & Lock screen.",
           "Tap Full-Screen / App Info → allow Display over other apps, Show on Lock screen & Background pop-ups.",
-          "Set Battery to Unrestricted and enable Autostart in iManager for Phone & WhatsApp."
+          "In App Info → Battery → select Unrestricted so Battery Saver never delays incoming calls."
         )
       )
       vendor.contains("xiaomi") || vendor.contains("redmi") || vendor.contains("poco") -> OemCallGuide(
         deviceFamily = "Xiaomi / HyperOS / MIUI",
-        summary = "MIUI & HyperOS block background pop-up windows and floating call banners unless granted per app.",
+        summary = "MIUI & HyperOS delay or hide incoming call pop-ups—especially in Battery Saver—unless background pop-ups and unrestricted battery are enabled per calling app.",
         checklist = listOf(
           "Tap App Info → Other permissions → allow Display pop-up windows while running in the background & Show on Lock screen.",
           "Tap Pop-up below → turn ON Floating notifications for Incoming calls.",
-          "Set Battery saver to No restrictions for Phone & WhatsApp."
+          "In App Info → Battery saver → select No restrictions for Phone & WhatsApp."
         )
       )
       vendor.contains("oneplus") || vendor.contains("oppo") || vendor.contains("realme") -> OemCallGuide(
         deviceFamily = "OnePlus / Oppo / Realme",
-        summary = "ColorOS & OxygenOS suspend VoIP wake-ups and call banners when apps stay in optimized battery mode.",
+        summary = "ColorOS & OxygenOS throttle VoIP wake-ups and call screens in Battery Saver when calling apps stay in optimized battery mode.",
         checklist = listOf(
           "Tap Pop-up below → Incoming calls → enable Banner & Lock screen alerts.",
           "Tap Full-Screen below to verify full-screen call alerts are allowed.",
@@ -78,7 +76,7 @@ object CallCompatibilityHelper {
       )
       vendor.contains("samsung") -> OemCallGuide(
         deviceFamily = "Samsung One UI",
-        summary = "Android 14+ & One UI can mute VoIP full-screen intents or hide call pop-ups if Sleeping apps or channel alerts are restricted.",
+        summary = "Android 14+ & One UI can mute VoIP full-screen intents or delay incoming call UI if Sleeping apps or Battery Saver restrictions apply.",
         checklist = listOf(
           "Tap Pop-up below → Incoming calls → set to Alert & Show as pop-up.",
           "Tap Full-Screen below and make sure Phone & WhatsApp are allowed.",
@@ -87,11 +85,11 @@ object CallCompatibilityHelper {
       )
       else -> OemCallGuide(
         deviceFamily = "Android 14+ Call Compatibility",
-        summary = "Android 14+ restricts Full-Screen Call intents and heads-up pop-ups per app unless both notifications and full-screen alerts are enabled.",
+        summary = "Android 14+ and Battery Saver throttle Full-Screen Call intents unless notifications, full-screen alerts, and unrestricted battery are enabled on your Phone & VoIP apps.",
         checklist = listOf(
           "Tap Pop-up below for Phone & WhatsApp → verify Incoming calls is set to Urgent / Pop on screen.",
           "Tap Full-Screen below to confirm Full-screen notifications are allowed.",
-          "Enable Gliss Live Call Banner above so active calls stay visible on your Home screen."
+          "Tap App Info below → Battery → choose Unrestricted so Battery Saver never delays ringing screens."
         )
       )
     }
@@ -168,39 +166,6 @@ object CallCompatibilityHelper {
       return null
     }
     return pkg
-  }
-
-  /**
-   * Dispatches a call [PendingIntent] from foreground Gliss Launcher using Android 14+ BAL opt-in
-   * (`MODE_BACKGROUND_ACTIVITY_START_ALLOWED`), gracefully falling back to bringing [fallbackPackage]
-   * to foreground if the token is missing, canceled, or blocked.
-   */
-  fun sendCallPendingIntent(
-    context: Context,
-    pendingIntent: PendingIntent?,
-    fallbackPackage: String? = null,
-    allowPackageFallback: Boolean = true
-  ): Boolean {
-    if (pendingIntent != null) {
-      val sent = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-          val options = ActivityOptions.makeBasic().apply {
-            pendingIntentBackgroundActivityStartMode =
-              ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-          }.toBundle()
-          pendingIntent.send(context, 0, null, null, null, null, options)
-        } else {
-          pendingIntent.send()
-        }
-        true
-      }.getOrDefault(false)
-      if (sent) return true
-    }
-
-    if (allowPackageFallback && !fallbackPackage.isNullOrBlank()) {
-      return openCallingAppPackage(context, fallbackPackage)
-    }
-    return false
   }
 
   fun openCallingAppPackage(context: Context, packageName: String): Boolean {

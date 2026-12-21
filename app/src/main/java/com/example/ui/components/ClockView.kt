@@ -55,6 +55,7 @@ fun ClockView(
   showDate: Boolean,
   isTopBright: Boolean,
   typographyStyle: TypographyStyle = TypographyStyle.CLEAN_SANS,
+  lowPowerMode: Boolean = false,
   onClockClick: () -> Unit,
   onDateClick: () -> Unit,
   modifier: Modifier = Modifier
@@ -95,10 +96,10 @@ fun ClockView(
     MistColors.PureWhite.copy(alpha = 0.85f)
   }
 
-  val subtleShadow = if (isTopBright) {
-    Shadow(color = Color(0x24FFFFFF), offset = Offset(0f, 1f), blurRadius = 6f)
-  } else {
-    Shadow(color = Color(0x48000000), offset = Offset(0f, 2f), blurRadius = 10f)
+  val subtleShadow = when {
+    lowPowerMode -> null
+    isTopBright -> Shadow(color = Color(0x24FFFFFF), offset = Offset(0f, 1f), blurRadius = 6f)
+    else -> Shadow(color = Color(0x48000000), offset = Offset(0f, 2f), blurRadius = 10f)
   }
 
   val useSans = typographyStyle == TypographyStyle.CLEAN_SANS
@@ -140,11 +141,18 @@ fun ClockView(
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Clip,
-          style = TextStyle(
-            brush = primaryBrush,
-            shadow = subtleShadow,
-            platformStyle = PlatformTextStyle(includeFontPadding = false)
-          ),
+          style = if (lowPowerMode) {
+            TextStyle(
+              color = if (isTopBright) MistColors.DeepCharcoal else MistColors.PureWhite,
+              platformStyle = PlatformTextStyle(includeFontPadding = false)
+            )
+          } else {
+            TextStyle(
+              brush = primaryBrush,
+              shadow = subtleShadow,
+              platformStyle = PlatformTextStyle(includeFontPadding = false)
+            )
+          },
           modifier = Modifier
             .offset(x = (-3).dp)
             .clip(RoundedCornerShape(12.dp))

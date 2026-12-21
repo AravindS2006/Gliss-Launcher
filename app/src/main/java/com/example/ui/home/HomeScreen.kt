@@ -80,7 +80,6 @@ import com.example.data.apps.AppInfo
 import com.example.data.preferences.HomeAlphabetVisibility
 import com.example.data.preferences.QuickActionMode
 import com.example.data.preferences.TypographyStyle
-import com.example.platform.ActiveCallInfo
 import com.example.platform.ClockSnapshot
 import com.example.ui.LauncherUiState
 import com.example.ui.components.AlphabetRail
@@ -89,8 +88,8 @@ import com.example.ui.components.ClockView
 import com.example.ui.components.FloatingCircleButton
 import com.example.ui.components.GlassSurface
 import com.example.ui.components.LeftAlphabetEdgeSensor
-import com.example.ui.components.LiveCallBanner
 import com.example.ui.components.MistAppIcon
+import com.example.ui.components.MusicBanner
 import com.example.ui.components.rememberAlphabetRailController
 import com.example.ui.theme.FunctionalSansFontFamily
 import com.example.ui.theme.MistColors
@@ -118,11 +117,16 @@ fun HomeScreen(
   onDateClick: () -> Unit,
   onRequestDefaultHome: () -> Unit,
   onStartTour: () -> Unit,
+  onOpenSetupWizard: () -> Unit = {},
   onDismissOnboarding: () -> Unit,
   onDismissQuickActionsHint: () -> Unit = {},
-  onOpenCall: (ActiveCallInfo) -> Unit = {},
-  onAnswerCall: (ActiveCallInfo) -> Unit = {},
-  onDeclineCall: (ActiveCallInfo) -> Unit = {},
+  onMediaTogglePlayPause: () -> Unit = {},
+  onMediaSkipPrevious: () -> Unit = {},
+  onMediaSkipNext: () -> Unit = {},
+  onMediaSeekTo: (Long) -> Unit = {},
+  onMediaSeekRelative: (Long) -> Unit = {},
+  onMediaVolumeChange: (Int) -> Unit = {},
+  onMediaOpenPlayer: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   val prefs = uiState.preferences
@@ -276,17 +280,7 @@ fun HomeScreen(
           }
         }
     ) {
-      LiveCallBanner(
-        activeCall = uiState.activeCall,
-        reducedMotion = prefs.effectiveReducedMotion,
-        lowPowerMode = prefs.effectiveLowEffects,
-        onOpenCall = onOpenCall,
-        onAnswerCall = onAnswerCall,
-        onDeclineCall = onDeclineCall,
-        modifier = Modifier.padding(top = 6.dp, bottom = 10.dp)
-      )
-
-      Spacer(modifier = Modifier.height(if (uiState.activeCall != null) 4.dp else 20.dp))
+      Spacer(modifier = Modifier.height(20.dp))
 
       ClockView(
         snapshot = clockSnapshot,
@@ -294,11 +288,31 @@ fun HomeScreen(
         showDate = prefs.showDate,
         isTopBright = uiState.wallpaper.isTopBright,
         typographyStyle = prefs.typographyStyle,
+        lowPowerMode = prefs.effectiveLowEffects,
         onClockClick = onClockClick,
         onDateClick = onDateClick
       )
 
-      Spacer(modifier = Modifier.height(26.dp))
+      Spacer(modifier = Modifier.height(18.dp))
+
+      MusicBanner(
+        media = uiState.activeMedia,
+        musicBannerEnabled = prefs.musicBannerEnabled,
+        showWhenPaused = prefs.musicBannerShowWhenPaused,
+        accentGlowEnabled = prefs.musicBannerAccentGlow,
+        reducedMotion = prefs.effectiveReducedMotion,
+        lowPowerMode = prefs.effectiveLowEffects,
+        onTogglePlayPause = onMediaTogglePlayPause,
+        onSkipPrevious = onMediaSkipPrevious,
+        onSkipNext = onMediaSkipNext,
+        onSeekTo = onMediaSeekTo,
+        onSeekRelative = onMediaSeekRelative,
+        onVolumeChange = onMediaVolumeChange,
+        onOpenPlayer = onMediaOpenPlayer,
+        modifier = Modifier
+          .fillMaxWidth()
+          .widthIn(max = 420.dp)
+      )
 
       // Compact icon-only favorite rail offset past the invisible left scrub gutter
       Box(
@@ -367,11 +381,15 @@ fun HomeScreen(
                     isItalic = prefs.typographyStyle == TypographyStyle.SERIF_ITALIC,
                     useSans = useSans
                   ).copy(
-                    shadow = androidx.compose.ui.graphics.Shadow(
-                      color = Color(if (uiState.wallpaper.isMiddleBright) 0xB8000000.toInt() else 0x72000000),
-                      offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
-                      blurRadius = if (uiState.wallpaper.isMiddleBright) 8f else 5f
-                    )
+                    shadow = if (prefs.effectiveLowEffects) {
+                      null
+                    } else {
+                      androidx.compose.ui.graphics.Shadow(
+                        color = Color(if (uiState.wallpaper.isMiddleBright) 0xB8000000.toInt() else 0x72000000),
+                        offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
+                        blurRadius = if (uiState.wallpaper.isMiddleBright) 8f else 5f
+                      )
+                    }
                   ),
                   color = MistColors.OffWhite.copy(alpha = 0.96f),
                   maxLines = 1,
@@ -440,6 +458,45 @@ fun HomeScreen(
       }
     }
 
+    // Subtle non-blocking A-Z edge pointer pill when swipe-up is off and user hasn't finished tour yet
+    val showAlphabetHintPill = !prefs.swipeUpOpensDrawer &&
+      !prefs.walkthroughCompleted &&
+      !prefs.onboardingDismissed &&
+      !uiState.isDrawerOpen &&
+      !uiState.showSetupWizard &&
+      !uiState.showWalkthrough
+    if (showAlphabetHintPill) {
+      GlassSurface(
+        modifier = Modifier
+          .align(Alignment.CenterEnd)
+          .padding(end = 36.dp)
+          .graphicsLayer {
+            val p = drawerProgressProvider()
+            alpha = (1f - p * 1.6f).coerceIn(0f, 1f)
+          }
+          .clip(RoundedCornerShape(14.dp))
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = ripple(bounded = true, color = MistColors.PureWhite),
+            onClick = {
+              haptics.trigger(MistHapticEvent.CONFIRM)
+              onOpenDrawer()
+            }
+          )
+          .testTag("home_alphabet_hint_pill"),
+        shape = RoundedCornerShape(14.dp)
+      ) {
+        Text(
+          text = stringResource(R.string.home_alphabet_edge_hint),
+          fontFamily = FunctionalSansFontFamily,
+          fontWeight = FontWeight.Medium,
+          fontSize = 11.5.sp,
+          color = MistColors.OffWhite,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        )
+      }
+    }
+
     // Subtle first-run onboarding & tour pill (leaves edges and power button unobstructed)
     val showOnboardingPill = !prefs.onboardingDismissed && (!uiState.isDefaultLauncher || !prefs.walkthroughCompleted)
     if (showOnboardingPill) {
@@ -480,6 +537,26 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
           ) {
+            TextButton(
+              onClick = {
+                haptics.trigger(MistHapticEvent.CONFIRM)
+                onOpenSetupWizard()
+              },
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+              modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("home_open_setup_button")
+            ) {
+              Text(
+                text = stringResource(R.string.onboarding_setup_guide),
+                fontFamily = FunctionalSansFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                maxLines = 1,
+                softWrap = false,
+                color = MistColors.PureWhite
+              )
+            }
             if (!prefs.walkthroughCompleted) {
               TextButton(
                 onClick = {
@@ -488,7 +565,7 @@ fun HomeScreen(
                 },
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 modifier = Modifier
-                  .heightIn(min = 36.dp)
+                  .heightIn(min = 48.dp)
                   .testTag("home_start_tour_button")
               ) {
                 Text(
@@ -509,7 +586,7 @@ fun HomeScreen(
                 },
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 modifier = Modifier
-                  .heightIn(min = 36.dp)
+                  .heightIn(min = 48.dp)
                   .testTag("onboarding_set_default_button")
               ) {
                 Text(
@@ -529,7 +606,7 @@ fun HomeScreen(
               },
               contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
               modifier = Modifier
-                .heightIn(min = 36.dp)
+                .heightIn(min = 48.dp)
                 .testTag("onboarding_dismiss_button")
             ) {
               Text(

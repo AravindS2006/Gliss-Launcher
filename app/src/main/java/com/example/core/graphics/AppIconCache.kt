@@ -109,7 +109,7 @@ class AppIconCache(private val context: Context) {
     }
   }
 
-  suspend fun prewarm(apps: List<AppInfo>, style: IconStyle, maxCount: Int = 28) {
+  suspend fun prewarm(apps: List<AppInfo>, style: IconStyle, maxCount: Int = 16) {
     if (apps.isEmpty() || maxCount <= 0) return
     val limit = apps.size.coerceAtMost(maxCount)
     for (i in 0 until limit) {
@@ -117,8 +117,8 @@ class AppIconCache(private val context: Context) {
       val key = "${app.componentKey}_${style.name}"
       if (cache.get(key) == null) {
         loadIcon(app, style)
-        // Gentle pacing so idle prewarming never competes with user taps or app launches
-        delay(18L)
+        // Gentle pacing so idle prewarming never competes with user taps, calls, or app launches
+        delay(28L)
       }
     }
   }
@@ -167,7 +167,7 @@ class AppIconCache(private val context: Context) {
         }
       }.getOrNull() ?: continue
 
-      if (countVisiblePixels(rendered) >= 8) {
+      if (hasAtLeastVisiblePixels(rendered, 8)) {
         return rendered
       }
       rendered.recycle()
@@ -179,7 +179,7 @@ class AppIconCache(private val context: Context) {
         val fallback = runCatching {
           renderOriginalDrawable(cloneDrawable(rawDrawable), sizePx)
         }.getOrNull() ?: continue
-        if (countVisiblePixels(fallback) >= 8) {
+        if (hasAtLeastVisiblePixels(fallback, 8)) {
           return fallback
         }
         fallback.recycle()
@@ -224,6 +224,24 @@ class AppIconCache(private val context: Context) {
     }
     runCatching { pm.getApplicationIcon(app.packageName) }.getOrNull()?.let { yield(it) }
     runCatching { pm.defaultActivityIcon }.getOrNull()?.let { yield(it) }
+  }
+
+  private fun hasAtLeastVisiblePixels(bitmap: Bitmap, minVisible: Int): Boolean {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return false
+    val row = IntArray(w)
+    var visible = 0
+    for (y in 0 until h) {
+      bitmap.getPixels(row, 0, w, 0, y, w, 1)
+      for (px in row) {
+        if (Color.alpha(px) >= 20) {
+          visible++
+          if (visible >= minVisible) return true
+        }
+      }
+    }
+    return false
   }
 
   private fun countVisiblePixels(bitmap: Bitmap): Int {
@@ -471,12 +489,11 @@ class AppIconCache(private val context: Context) {
         } else {
           val lumSpan = (maxLum - minLum).coerceAtLeast(0.05f)
           val isMostlyDark = maxLum < 0.45f
-          val boostedPixels = IntArray(pixels.size)
           for (i in pixels.indices) {
             val px = pixels[i]
             val a = Color.alpha(px)
             if (a < 24) {
-              boostedPixels[i] = 0
+              pixels[i] = 0
               continue
             }
             val lum = (0.299f * Color.red(px) + 0.587f * Color.green(px) + 0.114f * Color.blue(px)) / 255f
@@ -487,9 +504,9 @@ class AppIconCache(private val context: Context) {
               (0.40f + 0.60f * norm).coerceIn(0.38f, 1f)
             }
             val c = (lifted * 246f).toInt().coerceIn(92, 248)
-            boostedPixels[i] = (a shl 24) or (c shl 16) or (c shl 8) or c
+            pixels[i] = (a shl 24) or (c shl 16) or (c shl 8) or c
           }
-          bmp.setPixels(boostedPixels, 0, sizePx, 0, 0, sizePx, sizePx)
+          bmp.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
         }
       }
       return bmp

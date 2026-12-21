@@ -27,19 +27,35 @@ data class ClockSnapshot(
   val formattedDate: String
 )
 
+private class CachedFormatters(
+  val locale: Locale,
+  val is24Hour: Boolean,
+  val timeFormatter: SimpleDateFormat,
+  val weekdayFormatter: SimpleDateFormat,
+  val monthDayFormatter: SimpleDateFormat
+)
+
+private val formatterLock = Any()
+private var cachedFormatters: CachedFormatters? = null
+
 fun formatCurrentClockSnapshot(context: Context, nowMillis: Long = System.currentTimeMillis()): ClockSnapshot {
   val now = Date(nowMillis)
   val locale = Locale.getDefault()
   val is24Hour = DateFormat.is24HourFormat(context)
-  val timePattern = if (is24Hour) "HH:mm" else "h:mm"
-  val timeFormatter = SimpleDateFormat(timePattern, locale)
-  val weekdayFormatter = SimpleDateFormat("EEE", locale)
-  val monthDaySkeleton = DateFormat.getBestDateTimePattern(locale, "MMMd")
-  val monthDayFormatter = SimpleDateFormat(monthDaySkeleton, locale)
-  return ClockSnapshot(
-    formattedTime = timeFormatter.format(now),
-    formattedDate = "${weekdayFormatter.format(now)} · ${monthDayFormatter.format(now)}"
-  )
+  return synchronized(formatterLock) {
+    val active = cachedFormatters?.takeIf { it.locale == locale && it.is24Hour == is24Hour }
+      ?: CachedFormatters(
+        locale = locale,
+        is24Hour = is24Hour,
+        timeFormatter = SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm", locale),
+        weekdayFormatter = SimpleDateFormat("EEE", locale),
+        monthDayFormatter = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "MMMd"), locale)
+      ).also { cachedFormatters = it }
+    ClockSnapshot(
+      formattedTime = active.timeFormatter.format(now),
+      formattedDate = "${active.weekdayFormatter.format(now)} · ${active.monthDayFormatter.format(now)}"
+    )
+  }
 }
 
 @Composable

@@ -89,11 +89,15 @@ data class LauncherPreferences(
   val quickActionMode: QuickActionMode = QuickActionMode.LOCK_SCREEN,
   val lockAppComponentKey: String? = null,
   val accessibilityLockDeclined: Boolean = false,
-  val liveCallBannerEnabled: Boolean = true,
+  val setupCompleted: Boolean = false,
   val onboardingDismissed: Boolean = false,
   val walkthroughCompleted: Boolean = false,
   val quickActionsDiscovered: Boolean = false,
   val favoritesSeeded: Boolean = false,
+  val musicBannerEnabled: Boolean = true,
+  val musicBannerShowInDrawer: Boolean = true,
+  val musicBannerShowWhenPaused: Boolean = false,
+  val musicBannerAccentGlow: Boolean = true,
   /** Live (not persisted) mirror of Android's system Battery Saver; forces the low-power path while it is on. */
   val systemBatterySaver: Boolean = false
 ) {

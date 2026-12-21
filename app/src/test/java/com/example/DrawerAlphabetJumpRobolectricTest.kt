@@ -40,9 +40,11 @@ class DrawerAlphabetJumpRobolectricTest {
   private val resetPreferencesRule = object : ExternalResource() {
     override fun before() {
       runBlocking {
-        com.example.data.preferences.PreferencesRepository(
+        val repo = com.example.data.preferences.PreferencesRepository(
           ApplicationProvider.getApplicationContext()
-        ).resetAllForTest()
+        )
+        repo.resetAllForTest()
+        repo.setSetupCompleted(true)
       }
     }
   }

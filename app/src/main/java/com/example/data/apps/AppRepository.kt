@@ -11,7 +11,7 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
 import android.os.UserHandle
@@ -87,6 +87,7 @@ class AppRepository(
   }
 
   private var registered = false
+  private var callbackThread: HandlerThread? = null
   private var refreshJob: kotlinx.coroutines.Job? = null
   private var lastRefreshElapsedMs: Long = 0L
   private var lastMinorChangeElapsedMs: Long = 0L
@@ -100,10 +101,18 @@ class AppRepository(
   private fun onPackageMutation(packageName: String?, isMinorChange: Boolean = false) {
     if (isMinorChange) {
       // OEM Battery Saver / Play Services fire ACTION_PACKAGE_CHANGED frequently for internal component
-      // toggles; rate-limit so background churn never invalidates icons or triggers full scans on Home return.
+      // toggles; rate-limit strictly, invalidate only the specific package icon, and never queue a
+      // full PackageManager re-scan on Home return from background churn.
       val now = SystemClock.elapsedRealtime()
       if (now - lastMinorChangeElapsedMs < 30_000L) return
       lastMinorChangeElapsedMs = now
+      if (!packageName.isNullOrBlank()) {
+        onIconsInvalidated(packageName)
+      }
+      if (isForeground && !packageName.isNullOrBlank()) {
+        scheduleDebouncedRefresh(delayMs = 500L)
+      }
+      return
     }
     onIconsInvalidated(packageName)
     if (!isForeground) {
@@ -124,8 +133,13 @@ class AppRepository(
   fun startObserving() {
     if (!registered) {
       registered = true
+      val handlerThread = HandlerThread("GlissPackageObserver", Process.THREAD_PRIORITY_BACKGROUND).apply {
+        start()
+      }
+      callbackThread = handlerThread
+      val bgHandler = Handler(handlerThread.looper)
       runCatching {
-        launcherApps?.registerCallback(launcherAppsCallback, Handler(Looper.getMainLooper()))
+        launcherApps?.registerCallback(launcherAppsCallback, bgHandler)
       }
       val packageFilter = IntentFilter().apply {
         addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -160,6 +174,8 @@ class AppRepository(
     runCatching { launcherApps?.unregisterCallback(launcherAppsCallback) }
     runCatching { context.unregisterReceiver(packageReceiver) }
     runCatching { context.unregisterReceiver(systemStateReceiver) }
+    runCatching { callbackThread?.quitSafely() }
+    callbackThread = null
   }
 
   fun refreshIfNeeded(minIntervalMs: Long = 1_000L) {
@@ -292,7 +308,8 @@ class AppRepository(
   private fun isCallingPackage(pkg: String): Boolean {
     return pkg in CALLING_PACKAGES ||
       pkg.contains("dialer", ignoreCase = true) ||
-      pkg.contains("incallui", ignoreCase = true)
+      pkg.contains("incallui", ignoreCase = true) ||
+      pkg.contains("telecom", ignoreCase = true)
   }
 
   private companion object {
@@ -304,6 +321,10 @@ class AppRepository(
       "com.google.android.apps.tachyon",
       "org.thoughtcrime.securesms",
       "com.truecaller",
+      "com.discord",
+      "com.viber.voip",
+      "com.facebook.orca",
+      "us.zoom.videomeetings",
       "com.google.android.dialer",
       "com.android.dialer",
       "com.vivo.dialer",
@@ -354,9 +375,13 @@ class AppRepository(
     if (startedByLauncherApps) return true
 
     // Fallback 2: PackageManager default launch intent (recovers if an app updated its main activity class name)
+    val preserveTask = isCallingPackage(packageName)
     val startedByPackage = runCatching {
       val fallbackIntent = context.packageManager.getLaunchIntentForPackage(packageName)?.apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        addFlags(
+          if (preserveTask) Intent.FLAG_ACTIVITY_NEW_TASK
+          else Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        )
       } ?: return@runCatching false
       callerContext.startActivity(fallbackIntent)
       true

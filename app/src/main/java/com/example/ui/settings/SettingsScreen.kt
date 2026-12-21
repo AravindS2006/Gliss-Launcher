@@ -108,7 +108,13 @@ fun SettingsScreen(
   onOpenSystemNavigationSettings: () -> Unit = {},
   onOpenCallCompatibility: () -> Unit = {},
   onRequestDefaultHome: () -> Unit,
+  onStartSetupWizard: () -> Unit = {},
   onStartWalkthrough: () -> Unit,
+  onSetMusicBannerEnabled: (Boolean) -> Unit = {},
+  onSetMusicBannerShowInDrawer: (Boolean) -> Unit = {},
+  onSetMusicBannerShowWhenPaused: (Boolean) -> Unit = {},
+  onSetMusicBannerAccentGlow: (Boolean) -> Unit = {},
+  onOpenMusicAccessSetup: () -> Unit = {},
   onClose: () -> Unit
 ) {
   BackHandler(onBack = onClose)
@@ -186,6 +192,63 @@ fun SettingsScreen(
             optionTestTag = { "perf_mode_${it.name.lowercase()}" },
             onSelect = onSetPerformanceProfile
           )
+        }
+
+        // MEDIA & MUSIC
+        SectionBlock(title = "Media & Music") {
+          NavigationPreferenceRow(
+            title = "Music Notification Access",
+            subtitle = if (uiState.isMediaListenerEnabled) {
+              "Active — detects playing media only (calls & messages ignored)"
+            } else {
+              "Off — tap to review privacy disclosure & enable playback banner"
+            },
+            testTag = "settings_music_access_row",
+            onClick = onOpenMusicAccessSetup
+          )
+          DividerLine()
+          TogglePreferenceRow(
+            title = "Music Banner",
+            subtitle = "Shows obsidian frosted controller when music plays",
+            checked = prefs.musicBannerEnabled,
+            testTag = "pref_music_banner_enabled",
+            onCheckedChange = onSetMusicBannerEnabled
+          )
+          if (prefs.musicBannerEnabled) {
+            DividerLine()
+            TogglePreferenceRow(
+              title = "Keep Visible When Paused",
+              subtitle = if (prefs.musicBannerShowWhenPaused) {
+                "Banner stays visible while paused"
+              } else {
+                "Hidden automatically when music pauses or stops"
+              },
+              checked = prefs.musicBannerShowWhenPaused,
+              testTag = "pref_music_show_when_paused",
+              onCheckedChange = onSetMusicBannerShowWhenPaused
+            )
+            DividerLine()
+            TogglePreferenceRow(
+              title = "Show in App Drawer",
+              subtitle = "Display slim playback capsule above the app list",
+              checked = prefs.musicBannerShowInDrawer,
+              testTag = "pref_music_show_in_drawer",
+              onCheckedChange = onSetMusicBannerShowInDrawer
+            )
+            DividerLine()
+            TogglePreferenceRow(
+              title = "Album Art Accent Glow",
+              subtitle = if (prefs.effectiveLowEffects) {
+                "Paused while Low Power / Battery Saver is active"
+              } else {
+                "Subtle atmospheric tint extracted from current album art"
+              },
+              checked = prefs.musicBannerAccentGlow,
+              enabled = !prefs.effectiveLowEffects,
+              testTag = "pref_music_accent_glow",
+              onCheckedChange = onSetMusicBannerAccentGlow
+            )
+          }
         }
 
         // APPEARANCE
@@ -411,11 +474,7 @@ fun SettingsScreen(
         SectionBlock(title = "System Integration") {
           NavigationPreferenceRow(
             title = stringResource(R.string.call_compat_title),
-            subtitle = if (uiState.isCallListenerEnabled) {
-              stringResource(R.string.call_compat_subtitle_active)
-            } else {
-              stringResource(R.string.call_compat_subtitle_setup)
-            },
+            subtitle = stringResource(R.string.call_compat_subtitle),
             testTag = "settings_call_compat_row",
             onClick = onOpenCallCompatibility
           )
@@ -478,6 +537,13 @@ fun SettingsScreen(
         // HELP & WALKTHROUGH
         SectionBlock(title = "Guide & Version") {
           NavigationPreferenceRow(
+            title = stringResource(R.string.settings_setup_wizard_title),
+            subtitle = stringResource(R.string.settings_setup_wizard_subtitle),
+            testTag = "settings_setup_wizard_row",
+            onClick = onStartSetupWizard
+          )
+          DividerLine()
+          NavigationPreferenceRow(
             title = "Interactive Feature Tour",
             subtitle = "Walk through gestures, curved alphabet wave & previews",
             testTag = "settings_walkthrough_row",
@@ -498,7 +564,7 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-              text = "Build ${BuildConfig.VERSION_CODE} · 100% offline · Optional Accessibility Lock",
+              text = "Build ${BuildConfig.VERSION_CODE} · 100% offline · Optional Lock & Media Controls",
               fontFamily = FunctionalSansFontFamily,
               fontSize = 12.sp,
               color = MistColors.FrostedGrey
