@@ -194,7 +194,7 @@ fun SettingsScreen(
             options = PerformanceProfile.entries,
             selected = prefs.performanceProfile,
             label = { it.displayName },
-            optionTestTag = { "perf_mode_${it.name.lowercase()}" },
+            optionTestTag = { "perf_mode_${it.name.lowercase(java.util.Locale.ROOT)}" },
             onSelect = onSetPerformanceProfile
           )
           DividerLine()
@@ -311,7 +311,7 @@ fun SettingsScreen(
               subtitle = if (prefs.musicBannerShowWhenPaused) {
                 "Banner stays visible while paused"
               } else {
-                "Hidden automatically when music pauses or stops"
+                "Stays 30s after pausing, then hides automatically"
               },
               checked = prefs.musicBannerShowWhenPaused,
               testTag = "pref_music_show_when_paused",
@@ -345,7 +345,7 @@ fun SettingsScreen(
             options = IconStyle.entries,
             selected = prefs.iconStyle,
             label = { it.displayName },
-            optionTestTag = { "icon_style_${it.name.lowercase()}" },
+            optionTestTag = { "icon_style_${it.name.lowercase(java.util.Locale.ROOT)}" },
             onSelect = onSetIconStyle
           )
           DividerLine()
@@ -439,7 +439,7 @@ fun SettingsScreen(
             options = AlphabetFocusBlur.entries,
             selected = prefs.alphabetFocusBlur,
             label = { it.displayName },
-            optionTestTag = { "focus_blur_${it.name.lowercase()}" },
+            optionTestTag = { "focus_blur_${it.name.lowercase(java.util.Locale.ROOT)}" },
             onSelect = onSetAlphabetFocusBlur
           )
         }
@@ -543,7 +543,7 @@ fun SettingsScreen(
               options = HapticProfile.entries,
               selected = prefs.hapticProfile,
               label = { it.displayName },
-              optionTestTag = { "haptic_profile_${it.name.lowercase()}" },
+              optionTestTag = { "haptic_profile_${it.name.lowercase(java.util.Locale.ROOT)}" },
               onSelect = { profile ->
                 haptics.preview(profile)
                 onSetHapticProfile(profile)
@@ -783,7 +783,7 @@ private fun SectionBlock(
 ) {
   Column {
     Text(
-      text = title.uppercase(),
+      text = title.uppercase(java.util.Locale.getDefault()),
       fontFamily = FunctionalSansFontFamily,
       fontSize = 11.sp,
       letterSpacing = 1.2.sp,

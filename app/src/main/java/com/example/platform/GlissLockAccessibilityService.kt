@@ -159,7 +159,7 @@ object DeviceCompatibilityGuide {
     manufacturer: String = Build.MANUFACTURER.orEmpty(),
     brand: String = Build.BRAND.orEmpty()
   ): OemAccessibilityGuide {
-    val vendor = "$manufacturer $brand".lowercase()
+    val vendor = "$manufacturer $brand".lowercase(java.util.Locale.ROOT)
     return when {
       vendor.contains("samsung") -> OemAccessibilityGuide(
         deviceFamily = "Samsung One UI",
@@ -232,7 +232,7 @@ object DeviceCompatibilityGuide {
     manufacturer: String = Build.MANUFACTURER.orEmpty(),
     brand: String = Build.BRAND.orEmpty()
   ): Boolean {
-    val vendor = "$manufacturer $brand".lowercase()
+    val vendor = "$manufacturer $brand".lowercase(java.util.Locale.ROOT)
     return vendor.contains("xiaomi") || vendor.contains("redmi") || vendor.contains("poco")
   }
 }

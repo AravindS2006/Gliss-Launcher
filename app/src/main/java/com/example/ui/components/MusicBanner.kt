@@ -95,11 +95,13 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.haptics.LocalMistHaptics
 import com.example.core.haptics.MistHapticEvent
+import com.example.platform.MUSIC_PAUSE_GRACE_MS
 import com.example.platform.NowPlayingMediaState
 import com.example.platform.formatMediaTime
 import com.example.platform.shouldShowMusicBanner
 import com.example.ui.theme.FunctionalSansFontFamily
 import com.example.ui.theme.MistColors
+import android.os.SystemClock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -133,11 +135,43 @@ fun MusicBanner(
   onOpenPlayer: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val visible = shouldShowMusicBanner(
-    media = media,
-    musicBannerEnabled = musicBannerEnabled,
-    showWhenPaused = showWhenPaused
-  )
+  var graceEpochTick by remember { mutableLongStateOf(0L) }
+  var localPauseDeadlineMs by remember(media?.sessionKey) { mutableLongStateOf(0L) }
+
+  // Clear local pause grace immediately when playback resumes or media disappears
+  LaunchedEffect(media?.isPlaying, media?.sessionKey) {
+    if (media == null || media.isPlaying) {
+      localPauseDeadlineMs = 0L
+    }
+  }
+
+  val nowElapsedMs = SystemClock.elapsedRealtime()
+  val modelGraceDeadlineMs = if (media != null && !media.isPlaying && media.pausedAtElapsedRealtimeMs > 0L) {
+    media.pausedAtElapsedRealtimeMs + MUSIC_PAUSE_GRACE_MS
+  } else {
+    0L
+  }
+  val effectiveGraceDeadlineMs = maxOf(modelGraceDeadlineMs, localPauseDeadlineMs)
+  val inLocalGrace = media != null && !media.isPlaying && effectiveGraceDeadlineMs > nowElapsedMs
+
+  // Single one-shot delay (zero polling wakeups) to hide gracefully after the 30s pause window
+  LaunchedEffect(effectiveGraceDeadlineMs, musicBannerEnabled, showWhenPaused, media?.isPlaying) {
+    if (!musicBannerEnabled || showWhenPaused || media == null || media.isPlaying) return@LaunchedEffect
+    val remaining = effectiveGraceDeadlineMs - SystemClock.elapsedRealtime()
+    if (remaining <= 0L) return@LaunchedEffect
+    delay(remaining + 60L)
+    localPauseDeadlineMs = 0L
+    graceEpochTick++
+  }
+
+  val visible = remember(media, musicBannerEnabled, showWhenPaused, inLocalGrace, graceEpochTick) {
+    shouldShowMusicBanner(
+      media = media,
+      musicBannerEnabled = musicBannerEnabled,
+      showWhenPaused = showWhenPaused,
+      nowElapsedRealtimeMs = SystemClock.elapsedRealtime()
+    ) || (musicBannerEnabled && inLocalGrace)
+  }
 
   val enterAnim = if (reducedMotion) {
     EnterTransition.None
@@ -167,7 +201,14 @@ fun MusicBanner(
         reducedMotion = reducedMotion,
         lowPowerMode = lowPowerMode,
         initialExpanded = initialExpanded,
-        onTogglePlayPause = onTogglePlayPause,
+        onTogglePlayPause = {
+          if (active.isPlaying) {
+            localPauseDeadlineMs = SystemClock.elapsedRealtime() + MUSIC_PAUSE_GRACE_MS
+          } else {
+            localPauseDeadlineMs = 0L
+          }
+          onTogglePlayPause()
+        },
         onSkipPrevious = onSkipPrevious,
         onSkipNext = onSkipNext,
         onSeekTo = onSeekTo,
@@ -790,7 +831,7 @@ private fun MusicBannerCard(
               )
               Spacer(modifier = Modifier.width(6.dp))
               Text(
-                text = "Open ${media.appLabel}",
+                text = stringResource(R.string.music_open_app_named, media.appLabel),
                 fontFamily = FunctionalSansFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 12.sp,

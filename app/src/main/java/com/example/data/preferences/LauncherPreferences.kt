@@ -101,8 +101,8 @@ data class LauncherPreferences(
   val musicBannerEnabled: Boolean = true,
   val musicBannerShowWhenPaused: Boolean = false,
   val musicBannerAccentGlow: Boolean = true,
-  // Home Micro-Widgets (Battery, Agenda, Notes)
-  val showMicroWidgets: Boolean = true,
+  // Home Micro-Widgets (Battery, Agenda, Notes) — off by default for a calm Home
+  val showMicroWidgets: Boolean = false,
   val microWidgetBatteryEnabled: Boolean = true,
   val microWidgetAgendaEnabled: Boolean = true,
   val microWidgetNotesEnabled: Boolean = true,

@@ -208,7 +208,8 @@ class AppRepository(
   }
 
   suspend fun queryLaunchableApps(): List<AppInfo> = withContext(Dispatchers.IO) {
-    val locale = Locale.getDefault()
+    val locale = androidx.core.os.ConfigurationCompat.getLocales(context.resources.configuration)[0]
+      ?: Locale.getDefault()
     val ownPackage = context.packageName
     val pm = context.packageManager
 

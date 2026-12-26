@@ -26,7 +26,8 @@ data class NowPlayingMediaState(
   val canSkipPrev: Boolean = true,
   val canSkipNext: Boolean = true,
   val canSeek: Boolean = false,
-  val volumePercent: Int = 50
+  val volumePercent: Int = 50,
+  val pausedAtElapsedRealtimeMs: Long = 0L
 ) {
   /**
    * Computes the smooth current playback position at [nowElapsedRealtimeMs] without polling
@@ -47,22 +48,29 @@ data class NowPlayingMediaState(
   val sourceBadge: String
     get() = appLabel.ifBlank {
       packageName.substringAfterLast('.')
-        .replaceFirstChar { it.uppercaseChar() }
+        .replaceFirstChar { it.titlecase(java.util.Locale.getDefault()) }
         .ifBlank { "MEDIA" }
-    }.uppercase()
+    }.uppercase(java.util.Locale.getDefault())
 }
+
+const val MUSIC_PAUSE_GRACE_MS = 30_000L
 
 /**
  * Single source of truth determining whether the Music Banner should be rendered.
- * By default ([showWhenPaused] = false), the banner is visible ONLY while music/media plays.
+ * By default ([showWhenPaused] = false), the banner stays visible while playing and for a calm
+ * grace window ([pauseGraceMs]) right after pausing so users can resume or jump to the player.
  */
 fun shouldShowMusicBanner(
   media: NowPlayingMediaState?,
   musicBannerEnabled: Boolean,
-  showWhenPaused: Boolean
+  showWhenPaused: Boolean,
+  nowElapsedRealtimeMs: Long = SystemClock.elapsedRealtime(),
+  pauseGraceMs: Long = MUSIC_PAUSE_GRACE_MS
 ): Boolean {
   if (!musicBannerEnabled || media == null) return false
-  return media.isPlaying || showWhenPaused
+  if (media.isPlaying || showWhenPaused) return true
+  val pausedAt = media.pausedAtElapsedRealtimeMs
+  return pausedAt > 0L && (nowElapsedRealtimeMs - pausedAt) in 0L until pauseGraceMs
 }
 
 fun formatMediaTime(durationMs: Long): String {

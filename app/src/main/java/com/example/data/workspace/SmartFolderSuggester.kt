@@ -13,7 +13,7 @@ object SmartFolderSuggester {
 
   fun suggestFolders(apps: List<AppInfo>, existingFolders: List<AppFolder>): List<AppFolder> {
     if (apps.isEmpty()) return emptyList()
-    val existingNames = existingFolders.map { it.name.lowercase() }.toSet()
+    val existingNames = existingFolders.map { it.name.lowercase(java.util.Locale.ROOT) }.toSet()
 
     val social = mutableListOf<AppInfo>()
     val media = mutableListOf<AppInfo>()
@@ -44,7 +44,7 @@ object SmartFolderSuggester {
     )
 
     return candidates.mapNotNull { (name, members) ->
-      if (name.lowercase() in existingNames || members.size < 2) return@mapNotNull null
+      if (name.lowercase(java.util.Locale.ROOT) in existingNames || members.size < 2) return@mapNotNull null
       AppFolder(
         id = "folder_${UUID.randomUUID()}",
         name = name,
@@ -56,8 +56,8 @@ object SmartFolderSuggester {
   }
 
   private fun classifyApp(app: AppInfo): String? {
-    val pkg = app.packageName.lowercase()
-    val label = app.label.lowercase()
+    val pkg = app.packageName.lowercase(java.util.Locale.ROOT)
+    val label = app.label.lowercase(java.util.Locale.ROOT)
 
     // Explicit finance & travel keyword pass first (Android has no CATEGORY_FINANCE)
     if (matchesAny(pkg, label, "bank", "pay", "wallet", "upi", "gpay", "phonepe", "paytm", "finance", "invest", "stock", "crypto", "venmo", "cashapp", "revolut")) {

@@ -156,7 +156,7 @@ class PreferencesRepository(private val context: Context) {
         musicBannerEnabled = prefs[Keys.MUSIC_BANNER_ENABLED] ?: true,
         musicBannerShowWhenPaused = prefs[Keys.MUSIC_BANNER_SHOW_WHEN_PAUSED] ?: false,
         musicBannerAccentGlow = prefs[Keys.MUSIC_BANNER_ACCENT_GLOW] ?: true,
-        showMicroWidgets = prefs[Keys.SHOW_MICRO_WIDGETS] ?: true,
+        showMicroWidgets = prefs[Keys.SHOW_MICRO_WIDGETS] ?: false,
         microWidgetBatteryEnabled = prefs[Keys.MICRO_WIDGET_BATTERY] ?: true,
         microWidgetAgendaEnabled = prefs[Keys.MICRO_WIDGET_AGENDA] ?: true,
         microWidgetNotesEnabled = prefs[Keys.MICRO_WIDGET_NOTES] ?: true,

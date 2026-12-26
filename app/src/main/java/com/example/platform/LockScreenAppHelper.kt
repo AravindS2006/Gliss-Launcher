@@ -45,10 +45,10 @@ object LockScreenAppHelper {
   private val WHITESPACE_REGEX = Regex("\\s+")
 
   fun scoreCandidate(app: AppInfo): Int {
-    val pkg = app.packageName.lowercase()
+    val pkg = app.packageName.lowercase(java.util.Locale.ROOT)
     if (pkg in excludedPackages) return 0
 
-    val normalizedLabel = app.label.trim().lowercase().replace(WHITESPACE_REGEX, " ")
+    val normalizedLabel = app.label.trim().lowercase(java.util.Locale.getDefault()).replace(WHITESPACE_REGEX, " ")
     if (pkg in knownLockPackages) return 100
     if (normalizedLabel in exactLockLabels) return 95
     if (
@@ -79,7 +79,7 @@ object LockScreenAppHelper {
         val score = scoreCandidate(app)
         if (score > 0) app to score else null
       }
-      .sortedWith(compareByDescending<Pair<AppInfo, Int>> { it.second }.thenBy { it.first.label.lowercase() })
+      .sortedWith(compareByDescending<Pair<AppInfo, Int>> { it.second }.thenBy { it.first.label.lowercase(java.util.Locale.getDefault()) })
       .map { it.first }
   }
 
@@ -89,7 +89,7 @@ object LockScreenAppHelper {
         val score = scoreCandidate(app)
         if (score >= 80) app to score else null
       }
-      .sortedWith(compareByDescending<Pair<AppInfo, Int>> { it.second }.thenBy { it.first.label.lowercase() })
+      .sortedWith(compareByDescending<Pair<AppInfo, Int>> { it.second }.thenBy { it.first.label.lowercase(java.util.Locale.getDefault()) })
     return scored.firstOrNull()?.first
   }
 }

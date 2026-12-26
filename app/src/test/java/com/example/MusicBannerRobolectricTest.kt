@@ -87,6 +87,24 @@ class MusicBannerRobolectricTest {
     assertTrue(shouldShowMusicBanner(playing, musicBannerEnabled = true, showWhenPaused = false))
     assertFalse(shouldShowMusicBanner(playing, musicBannerEnabled = false, showWhenPaused = true))
 
+    val recentlyPaused = paused.copy(pausedAtElapsedRealtimeMs = 10_000L)
+    assertTrue(
+      shouldShowMusicBanner(
+        recentlyPaused,
+        musicBannerEnabled = true,
+        showWhenPaused = false,
+        nowElapsedRealtimeMs = 25_000L
+      )
+    )
+    assertFalse(
+      shouldShowMusicBanner(
+        recentlyPaused,
+        musicBannerEnabled = true,
+        showWhenPaused = false,
+        nowElapsedRealtimeMs = 45_000L
+      )
+    )
+
     assertEquals(35_000L, playing.computeLivePositionMs(nowElapsedRealtimeMs = 15_000L))
     assertEquals(180_000L, playing.computeLivePositionMs(nowElapsedRealtimeMs = 999_999L))
     assertEquals(30_000L, paused.computeLivePositionMs(nowElapsedRealtimeMs = 90_000L))

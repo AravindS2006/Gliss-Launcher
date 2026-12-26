@@ -1116,9 +1116,11 @@ fun AppDrawerScreen(
         hapticFeedback = prefs.hapticFeedback,
         reducedMotion = effectiveReducedMotion,
         lowPowerMode = effectiveLowEffects,
+        touchPadding = 9.dp,
+        excludeFromSystemGestures = true,
         modifier = Modifier
           .align(Alignment.BottomEnd)
-          .padding(end = 24.dp, bottom = 20.dp)
+          .padding(end = 15.dp, bottom = 11.dp)
       )
     }
   }

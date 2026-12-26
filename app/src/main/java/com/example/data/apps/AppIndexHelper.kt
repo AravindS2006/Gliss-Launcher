@@ -11,11 +11,12 @@ object AppIndexHelper {
   fun computeSectionChar(label: String, locale: Locale = Locale.getDefault()): String {
     val trimmed = label.trim()
     if (trimmed.isEmpty()) return "#"
-    val firstChar = trimmed.first()
-    val decomposed = Normalizer.normalize(firstChar.toString(), Normalizer.Form.NFD)
-    val asciiBase = decomposed.firstOrNull { Character.isLetterOrDigit(it) } ?: firstChar
-    val upper = asciiBase.uppercaseChar()
-    return if (upper in 'A'..'Z') upper.toString() else "#"
+    val firstCodePoint = Character.codePointAt(trimmed, 0)
+    val firstStr = String(Character.toChars(firstCodePoint))
+    val decomposed = Normalizer.normalize(firstStr, Normalizer.Form.NFD)
+    val baseChar = decomposed.firstOrNull { Character.isLetterOrDigit(it) } ?: firstStr.first()
+    val upper = baseChar.toString().uppercase(locale)
+    return if (upper.length == 1 && upper[0] in 'A'..'Z') upper else "#"
   }
 
   fun sortAppsAlphabetically(apps: List<AppInfo>, locale: Locale = Locale.getDefault()): List<AppInfo> {
@@ -49,40 +50,60 @@ object AppIndexHelper {
 
   /**
    * Returns the apps matching [query], best matches first. Matching is case- and accent-insensitive
-   * ("cafe" finds "Café"). Ranking, highest first:
-   * exact label > label prefix > word prefix ("mus" -> "YouTube Music") > initials ("gm" -> "Google Maps") >
-   * label substring > every query word matches > package name.
+   * for Latin scripts ("cafe" finds "Café") while preserving non-Latin scripts (Indic, Arabic, Hebrew,
+   * CJK, Korean, Thai, Cyrillic, Greek) cleanly without stripping vowel marks or Jamo.
    * Ties keep the original (alphabetical) order.
    */
-  fun filterApps(apps: List<AppInfo>, query: String): List<AppInfo> {
-    val q = normalizeForSearch(query)
+  fun filterApps(apps: List<AppInfo>, query: String, locale: Locale = Locale.getDefault()): List<AppInfo> {
+    val q = normalizeForSearch(query, locale)
     if (q.isEmpty()) return apps
     val tokens = q.split(' ')
     return apps
       .mapIndexedNotNull { index, app ->
-        val score = matchScore(app, q, tokens)
+        val score = matchScore(app, q, tokens, locale)
         if (score > 0) IndexedValue(index, app) to score else null
       }
       .sortedWith(compareByDescending<Pair<IndexedValue<AppInfo>, Int>> { it.second }.thenBy { it.first.index })
       .map { it.first.value }
   }
 
-  internal fun normalizeForSearch(text: String): String {
-    val decomposed = Normalizer.normalize(text, Normalizer.Form.NFD)
-    return COMBINING_MARKS.replace(decomposed, "")
-      .lowercase(Locale.ROOT)
-      .trim()
-      .replace(WHITESPACE, " ")
+  internal fun normalizeForSearch(text: String, locale: Locale = Locale.getDefault()): String {
+    val trimmed = text.trim().replace(WHITESPACE, " ")
+    if (trimmed.isEmpty()) return ""
+    val nfc = Normalizer.normalize(trimmed, Normalizer.Form.NFC)
+    val sb = StringBuilder(nfc.length)
+    var i = 0
+    while (i < nfc.length) {
+      val cp = Character.codePointAt(nfc, i)
+      i += Character.charCount(cp)
+      val script = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+        Character.UnicodeScript.of(cp)
+      } else {
+        null
+      }
+      val isLatin = if (script != null) {
+        script == Character.UnicodeScript.LATIN
+      } else {
+        cp in 0..0x024F || cp in 0x1E00..0x1EFF
+      }
+      if (isLatin) {
+        val decomposed = Normalizer.normalize(String(Character.toChars(cp)), Normalizer.Form.NFD)
+        sb.append(COMBINING_MARKS.replace(decomposed, ""))
+      } else {
+        sb.appendCodePoint(cp)
+      }
+    }
+    return sb.toString().lowercase(locale)
   }
 
-  private fun matchScore(app: AppInfo, q: String, tokens: List<String>): Int {
-    val label = normalizeForSearch(app.label)
+  private fun matchScore(app: AppInfo, q: String, tokens: List<String>, locale: Locale): Int {
+    val label = normalizeForSearch(app.label, locale)
     val words = label.split(WORD_SEPARATORS).filter { it.isNotEmpty() }
     return when {
       label == q -> 100
       label.startsWith(q) -> 80
       words.any { it.startsWith(q) } -> 60
-      q.length >= 2 && !q.contains(' ') && words.joinToString("") { it.take(1) }.startsWith(q) -> 50
+      q.length >= 2 && !q.contains(' ') && words.joinToString("") { firstGrapheme(it) }.startsWith(q) -> 50
       label.contains(q) -> 40
       tokens.size > 1 && tokens.all { token -> words.any { it.startsWith(token) } } -> 35
       tokens.size > 1 && tokens.all { label.contains(it) } -> 30
@@ -92,7 +113,13 @@ object AppIndexHelper {
     }
   }
 
+  private fun firstGrapheme(word: String): String {
+    if (word.isEmpty()) return ""
+    val cp = Character.codePointAt(word, 0)
+    return String(Character.toChars(cp))
+  }
+
   private val COMBINING_MARKS = Regex("\\p{Mn}+")
   private val WHITESPACE = Regex("\\s+")
-  private val WORD_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
+  private val WORD_SEPARATORS = Regex("[^\\p{L}\\p{M}\\p{N}]+")
 }

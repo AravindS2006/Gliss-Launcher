@@ -316,7 +316,7 @@ fun WalkthroughOverlay(
               }
               Spacer(modifier = Modifier.width(12.dp))
               Text(
-                text = step.badge.uppercase(),
+                text = step.badge.uppercase(java.util.Locale.getDefault()),
                 fontFamily = FunctionalSansFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 11.sp,

@@ -45,7 +45,7 @@ object CallCompatibilityHelper {
     manufacturer: String = Build.MANUFACTURER.orEmpty(),
     brand: String = Build.BRAND.orEmpty()
   ): OemCallGuide {
-    val vendor = "$manufacturer $brand".lowercase()
+    val vendor = "$manufacturer $brand".lowercase(java.util.Locale.ROOT)
     return when {
       vendor.contains("vivo") || vendor.contains("iqoo") -> OemCallGuide(
         deviceFamily = "Vivo / iQOO (Funtouch OS / OriginOS)",

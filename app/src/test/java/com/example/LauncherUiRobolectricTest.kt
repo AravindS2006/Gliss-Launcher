@@ -518,4 +518,38 @@ class LauncherUiRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("power_hold_hint_pill").assertDoesNotExist()
   }
+
+  @Test
+  fun `lock button responds on first off-center tap with slight upward wobble even when swipe up opens drawer`() {
+    val activity = composeTestRule.activity
+    val lockPkg = "com.example.lockscreenapp"
+    registerApp(lockPkg, "Touch Lock")
+    activity.sendBroadcast(Intent(Intent.ACTION_PACKAGE_ADDED).apply {
+      data = android.net.Uri.parse("package:$lockPkg")
+    })
+    val viewModel = androidx.lifecycle.ViewModelProvider(activity)[com.example.ui.LauncherViewModel::class.java]
+    viewModel.setSwipeUpOpensDrawer(true)
+    waitUntilMainIdle {
+      viewModel.uiState.value.preferences.swipeUpOpensDrawer &&
+        viewModel.uiState.value.linkedLockApp?.packageName == lockPkg
+    }
+    composeTestRule.waitForIdle()
+
+    // Tap near the outer rim with a slight upward drift (simulating a thumb stretch in the bottom-right corner)
+    composeTestRule.onNodeWithTag("home_quick_actions_button").performTouchInput {
+      val rimX = width * 0.88f
+      val rimY = height * 0.22f
+      down(androidx.compose.ui.geometry.Offset(rimX, rimY))
+      advanceEventTime(40L)
+      moveBy(androidx.compose.ui.geometry.Offset(0f, -20f))
+      advanceEventTime(40L)
+      up()
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("app_drawer_screen").assertDoesNotExist()
+    val launched = shadowOf(activity).nextStartedActivity
+      ?: shadowOf(activity.application).nextStartedActivity
+    assertEquals(lockPkg, launched?.component?.packageName)
+  }
 }

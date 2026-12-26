@@ -119,4 +119,35 @@ class WorkspaceAndFocusUnitTest {
     assertTrue(manualEco.isEcoMode)
     assertFalse(manualEco.isAutoEcoBySystemSaver)
   }
+
+  @Test
+  fun `micro widgets are disabled by default`() {
+    assertFalse(LauncherPreferences().showMicroWidgets)
+  }
+
+  @Test
+  fun `app index search supports accented latin and non latin scripts cleanly`() {
+    val apps = listOf(
+      AppInfo("Café Notes", "com.cafe.notes", "Main", "cafe/Main", "C", false),
+      AppInfo("அமைப்புகள்", "com.android.settings.ta", "Main", "ta/Main", "#", false),
+      AppInfo("सेटिंग्स", "com.android.settings.hi", "Main", "hi/Main", "#", false),
+      AppInfo("الإعدادات", "com.android.settings.ar", "Main", "ar/Main", "#", false),
+      AppInfo("設定", "com.android.settings.ja", "Main", "ja/Main", "#", false),
+      AppInfo("설정", "com.android.settings.ko", "Main", "ko/Main", "#", false),
+      AppInfo("İstanbul Guide", "com.tr.guide", "Main", "tr/Main", "I", false)
+    )
+
+    assertEquals("Café Notes", com.example.data.apps.AppIndexHelper.filterApps(apps, "cafe").single().label)
+    assertEquals("அமைப்புகள்", com.example.data.apps.AppIndexHelper.filterApps(apps, "அமை").single().label)
+    assertEquals("सेटिंग्स", com.example.data.apps.AppIndexHelper.filterApps(apps, "सेटिं").single().label)
+    assertEquals("الإعدادات", com.example.data.apps.AppIndexHelper.filterApps(apps, "الإع").single().label)
+    assertEquals("設定", com.example.data.apps.AppIndexHelper.filterApps(apps, "設定").single().label)
+    assertEquals("설정", com.example.data.apps.AppIndexHelper.filterApps(apps, "설정").single().label)
+
+    // Turkish dotted/dotless casing stays safe
+    val trLocale = java.util.Locale.forLanguageTag("tr-TR")
+    assertEquals("I", com.example.data.apps.AppIndexHelper.computeSectionChar("ısparta", trLocale))
+    assertEquals("C", com.example.data.apps.AppIndexHelper.computeSectionChar("Café", java.util.Locale.FRENCH))
+    assertEquals("#", com.example.data.apps.AppIndexHelper.computeSectionChar("அமைப்புகள்", java.util.Locale.forLanguageTag("ta-IN")))
+  }
 }

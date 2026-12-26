@@ -245,6 +245,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   private var lastStatusRefreshElapsedMs: Long = 0L
   private var batterySaverReceiverRegistered = false
   private var batteryStatusReceiverRegistered = false
+  private var lastObservedLocaleTag: String = java.util.Locale.getDefault().toLanguageTag()
   private var focusTickJob: Job? = null
   private val graceUntilByApp = HashMap<String, Long>()
   private val batterySaverReceiver = object : BroadcastReceiver() {
@@ -317,7 +318,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       .take(PreferencesRepository.MAX_RECENT_APPS)
     val homeShortcutApps = favoriteApps.take(prefs.homeShortcutLimit)
     val hiddenApps = hiddenSet.mapNotNull { key -> appByKey[key] }
-      .sortedBy { it.label.lowercase() }
+      .sortedBy { it.label.lowercase(java.util.Locale.getDefault()) }
 
     val drawerRows = ArrayList<DrawerRowItem>(visibleApps.size + favoriteApps.size + sections.size + 3)
     val sectionIndexMap = LinkedHashMap<String, Int>(sections.size + 1)
@@ -689,6 +690,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   fun onAppStart() {
     isForegroundFlow.value = true
     appRepository.setForeground(true)
+    val currentLocaleTag = java.util.Locale.getDefault().toLanguageTag()
+    if (currentLocaleTag != lastObservedLocaleTag) {
+      lastObservedLocaleTag = currentLocaleTag
+      mediaController.clearAppLabelCache()
+      appRepository.refreshApps()
+    }
     registerBatteryStatusReceiver()
     refreshAgendaIfOptedIn()
     transientState.update { it.copy(nowEpochMs = System.currentTimeMillis()) }
@@ -778,7 +785,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch(Dispatchers.IO) {
       val hasPerm = AgendaCalendarHelper.hasCalendarPermission(appContext)
       val prefs = preferencesRepository.preferences.first()
-      val nextEvent = if (hasPerm && prefs.agendaCalendarOptIn && prefs.microWidgetAgendaEnabled) {
+      val nextEvent = if (hasPerm && prefs.showMicroWidgets && prefs.agendaCalendarOptIn && prefs.microWidgetAgendaEnabled) {
         AgendaCalendarHelper.loadNextEvent(appContext)
       } else {
         null
@@ -810,7 +817,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       val mediaListenerEnabled = GlissMediaListenerService.isListenerEnabled(appContext)
       val hasCalPerm = AgendaCalendarHelper.hasCalendarPermission(appContext)
       val prefs = preferencesRepository.preferences.first()
-      val nextEvent = if (hasCalPerm && prefs.agendaCalendarOptIn && prefs.microWidgetAgendaEnabled) {
+      val nextEvent = if (hasCalPerm && prefs.showMicroWidgets && prefs.agendaCalendarOptIn && prefs.microWidgetAgendaEnabled) {
         AgendaCalendarHelper.loadNextEvent(appContext)
       } else {
         null
@@ -1309,7 +1316,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   }
 
   private fun isEssentialPhoneApp(app: AppInfo): Boolean {
-    val pkg = app.packageName.lowercase()
+    val pkg = app.packageName.lowercase(java.util.Locale.ROOT)
     return pkg.contains("dialer") || pkg.contains("telecom") || pkg.contains("phone") || pkg.contains("contacts")
   }
 
@@ -1644,7 +1651,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
   // --- Micro-Widgets ---
   fun setShowMicroWidgets(enabled: Boolean) {
-    viewModelScope.launch { preferencesRepository.setShowMicroWidgets(enabled) }
+    viewModelScope.launch {
+      preferencesRepository.setShowMicroWidgets(enabled)
+      if (enabled) refreshAgendaIfOptedIn()
+      else transientState.update { it.copy(nextAgendaEvent = null) }
+    }
   }
 
   fun setMicroWidgetBatteryEnabled(enabled: Boolean) {

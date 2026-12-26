@@ -111,7 +111,7 @@ fun CallCompatibilityDialog(
             .testTag("call_oem_guide_card")
         ) {
           Text(
-            text = oemGuide.deviceFamily.uppercase(),
+            text = oemGuide.deviceFamily.uppercase(java.util.Locale.getDefault()),
             fontFamily = FunctionalSansFontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 10.sp,

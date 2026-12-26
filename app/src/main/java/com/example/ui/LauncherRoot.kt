@@ -1260,7 +1260,7 @@ private fun AccessibilityLockDisclosureDialog(
             modifier = Modifier.fillMaxWidth()
           ) {
             Text(
-              text = "EXACT STEPS (${oemGuide.deviceFamily.uppercase()})",
+              text = "EXACT STEPS (${oemGuide.deviceFamily.uppercase(java.util.Locale.getDefault())})",
               fontFamily = FunctionalSansFontFamily,
               fontWeight = FontWeight.SemiBold,
               fontSize = 10.sp,

@@ -7,11 +7,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.core.haptics.LocalMistHaptics
 import com.example.core.haptics.MistHapticEvent
@@ -43,11 +46,15 @@ fun FloatingCircleButton(
   onLongClick: (() -> Unit)? = null,
   hapticFeedback: Boolean = true,
   reducedMotion: Boolean = false,
-  lowPowerMode: Boolean = false
+  lowPowerMode: Boolean = false,
+  touchPadding: Dp = 9.dp,
+  excludeFromSystemGestures: Boolean = false
 ) {
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
   val haptics = LocalMistHaptics.current
+  val visualSize = 54.dp
+  val touchSize = visualSize + (touchPadding * 2)
 
   val scaleModifier = if (reducedMotion) {
     Modifier
@@ -97,15 +104,22 @@ fun FloatingCircleButton(
       .border(0.95.dp, FLOATING_BTN_BORDER_BRUSH, CircleShape)
   }
 
+  val gestureExclusionModifier = if (excludeFromSystemGestures) {
+    Modifier.systemGestureExclusion()
+  } else {
+    Modifier
+  }
+
+  // Outer unscaled, unclipped hit target keeps bounds steady during press animation so
+  // off-center taps and slight thumb drift never fall outside the button and drop the click.
   Box(
     modifier = modifier
       .testTag(testTag)
-      .size(54.dp)
-      .then(scaleModifier)
-      .then(surfaceModifier)
+      .size(touchSize)
+      .then(gestureExclusionModifier)
       .combinedClickable(
         interactionSource = interactionSource,
-        indication = ripple(bounded = true, color = MistColors.PureWhite),
+        indication = null,
         role = Role.Button,
         onClick = {
           if (hapticFeedback) {
@@ -126,12 +140,24 @@ fun FloatingCircleButton(
       ),
     contentAlignment = Alignment.Center
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = contentDescription,
-      tint = MistColors.OffWhite,
-      modifier = Modifier.size(22.dp)
-    )
+    Box(
+      modifier = Modifier
+        .size(visualSize)
+        .then(scaleModifier)
+        .then(surfaceModifier)
+        .indication(
+          interactionSource = interactionSource,
+          indication = ripple(bounded = true, color = MistColors.PureWhite)
+        ),
+      contentAlignment = Alignment.Center
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = MistColors.OffWhite,
+        modifier = Modifier.size(22.dp)
+      )
+    }
   }
 }
 

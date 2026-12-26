@@ -219,7 +219,7 @@ internal fun DrawerRecentStrip(
       )
       Spacer(modifier = Modifier.width(6.dp))
       Text(
-        text = stringResource(R.string.drawer_recent_section_title).uppercase(),
+        text = stringResource(R.string.drawer_recent_section_title).uppercase(java.util.Locale.getDefault()),
         fontFamily = FunctionalSansFontFamily,
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,

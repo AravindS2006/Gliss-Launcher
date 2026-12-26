@@ -207,7 +207,7 @@ fun ClockView(
             )
             Spacer(modifier = Modifier.width(7.dp))
             Text(
-              text = snapshot.formattedDate.uppercase(),
+              text = snapshot.formattedDate.uppercase(java.util.Locale.getDefault()),
               fontFamily = FunctionalSansFontFamily,
               fontWeight = FontWeight.Medium,
               fontSize = if (isNarrow) 11.5.sp else 12.sp,

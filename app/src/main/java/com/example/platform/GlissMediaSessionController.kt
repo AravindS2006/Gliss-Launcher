@@ -61,6 +61,8 @@ class GlissMediaSessionController(
   private var activeSessionsListenerRegistered = false
   private var activeController: MediaController? = null
   private var lastActivePackageName: String? = null
+  private val lastPlayingByKey = ConcurrentHashMap<String, Boolean>()
+  private val pausedAtByKey = ConcurrentHashMap<String, Long>()
 
   private val activeSessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
     if (!isActive) return@OnActiveSessionsChangedListener
@@ -115,10 +117,16 @@ class GlissMediaSessionController(
     cachedAccentArgb = null
   }
 
+  fun clearAppLabelCache() {
+    appLabelCache.clear()
+  }
+
   fun release() {
     setActive(false)
     clearArtworkCache()
     appLabelCache.clear()
+    lastPlayingByKey.clear()
+    pausedAtByKey.clear()
     scope.cancel()
   }
 
@@ -222,6 +230,22 @@ class GlissMediaSessionController(
 
     val volumePercent = readMusicVolumePercent()
     val trackKey = "$pkg|$title|$artist|$album"
+    val nowElapsed = SystemClock.elapsedRealtime()
+    val wasPlaying = lastPlayingByKey[trackKey] == true
+    val pausedAtMs = when {
+      isPlaying -> {
+        pausedAtByKey.remove(trackKey)
+        0L
+      }
+      wasPlaying -> {
+        val stamp = nowElapsed
+        pausedAtByKey[trackKey] = stamp
+        stamp
+      }
+      else -> pausedAtByKey[trackKey] ?: 0L
+    }
+    lastPlayingByKey[trackKey] = isPlaying
+
     val artworkMatch = cachedArtworkKey == trackKey
     val currentArt = if (artworkMatch) cachedArtwork else null
     val currentAccent = if (artworkMatch) cachedAccentArgb else null
@@ -243,7 +267,8 @@ class GlissMediaSessionController(
       canSkipPrev = canSkipPrev,
       canSkipNext = canSkipNext,
       canSeek = canSeek,
-      volumePercent = volumePercent
+      volumePercent = volumePercent,
+      pausedAtElapsedRealtimeMs = pausedAtMs
     )
     MediaPlaybackRegistry.update(snapshot)
 
@@ -374,10 +399,22 @@ class GlissMediaSessionController(
   fun togglePlayPause() {
     val controller = activeController ?: return
     val controls = controller.transportControls
+    val currentlyPlaying = isActivelyPlayingState(controller.playbackState?.state)
     runCatching {
-      if (isActivelyPlayingState(controller.playbackState?.state)) {
+      if (currentlyPlaying) {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        MediaPlaybackRegistry.activeMedia.value?.let { current ->
+          pausedAtByKey[current.sessionKey] = nowElapsed
+          lastPlayingByKey[current.sessionKey] = true
+          MediaPlaybackRegistry.update(
+            current.copy(pausedAtElapsedRealtimeMs = nowElapsed)
+          )
+        }
         controls.pause()
       } else {
+        MediaPlaybackRegistry.activeMedia.value?.let { current ->
+          pausedAtByKey.remove(current.sessionKey)
+        }
         controls.play()
       }
     }

@@ -247,49 +247,55 @@ fun HomeScreen(
   Box(
     modifier = modifier
       .fillMaxSize()
-      .then(homeCanvasSwipeModifier)
       .testTag("home_screen")
       .windowInsetsPadding(WindowInsets.statusBars)
       .windowInsetsPadding(WindowInsets.navigationBars)
-      .padding(vertical = 18.dp)
+      .padding(top = 18.dp, bottom = 9.dp)
   ) {
     val useSans = prefs.typographyStyle == TypographyStyle.CLEAN_SANS
 
-    // Zero-cost static adaptive edge scrim only when wallpaper edges are bright
-    if (uiState.wallpaper.isEdgesBright && prefs.homeAlphabetVisibility == HomeAlphabetVisibility.VISIBLE) {
-      Box(
-        modifier = Modifier
-          .align(Alignment.CenterEnd)
-          .width(56.dp)
-          .fillMaxHeight()
-          .graphicsLayer {
-            val p = drawerProgressProvider()
-            alpha = (1f - p * 1.4f).coerceIn(0f, 1f)
-          }
-          .background(RIGHT_EDGE_CONTRAST_SCRIM)
-      )
-    }
-
-    // Main Home Column: inset 28dp from left edge to preserve an ergonomic hidden left scrub gutter
-    Column(
+    // Isolate the Home swipe-up drawer gesture to the canvas layer so sibling edge controls
+    // (especially the bottom-right lock button and alphabet rails) never lose taps to tiny thumb drift.
+    Box(
       modifier = Modifier
         .fillMaxSize()
-        .padding(
-          start = 28.dp,
-          end = 44.dp,
-          bottom = 68.dp
-        )
-        .graphicsLayer {
-          val p = drawerProgressProvider()
-          alpha = (1f - p * 1.32f).coerceIn(0f, 1f)
-          translationY = -p * 28.dp.toPx()
-          if (!prefs.effectiveReducedMotion && p > 0.001f) {
-            val s = 1f - (0.042f * p)
-            scaleX = s
-            scaleY = s
-          }
-        }
+        .then(homeCanvasSwipeModifier)
     ) {
+      // Zero-cost static adaptive edge scrim only when wallpaper edges are bright
+      if (uiState.wallpaper.isEdgesBright && prefs.homeAlphabetVisibility == HomeAlphabetVisibility.VISIBLE) {
+        Box(
+          modifier = Modifier
+            .align(Alignment.CenterEnd)
+            .width(56.dp)
+            .fillMaxHeight()
+            .graphicsLayer {
+              val p = drawerProgressProvider()
+              alpha = (1f - p * 1.4f).coerceIn(0f, 1f)
+            }
+            .background(RIGHT_EDGE_CONTRAST_SCRIM)
+        )
+      }
+
+      // Main Home Column: inset 28dp from left edge to preserve an ergonomic hidden left scrub gutter
+      Column(
+        modifier = Modifier
+          .fillMaxSize()
+          .padding(
+            start = 28.dp,
+            end = 44.dp,
+            bottom = 77.dp
+          )
+          .graphicsLayer {
+            val p = drawerProgressProvider()
+            alpha = (1f - p * 1.32f).coerceIn(0f, 1f)
+            translationY = -p * 28.dp.toPx()
+            if (!prefs.effectiveReducedMotion && p > 0.001f) {
+              val s = 1f - (0.042f * p)
+              scaleX = s
+              scaleY = s
+            }
+          }
+      ) {
       Spacer(modifier = Modifier.height(20.dp))
 
       ClockView(
@@ -481,6 +487,7 @@ fun HomeScreen(
         }
       }
     }
+    }
 
     // Left-edge single-Box touch sensor driving the SAME single shared Home A-Z wave & drawer controller
     val showHomeLeftRail = prefs.showLeftHiddenAlphabet &&
@@ -490,7 +497,7 @@ fun HomeScreen(
         modifier = Modifier
           .align(Alignment.CenterStart)
           .fillMaxHeight()
-          .padding(top = 52.dp, bottom = 78.dp)
+          .padding(top = 52.dp, bottom = 87.dp)
           .testTag("home_left_alphabet_rail_container"),
         contentAlignment = Alignment.CenterStart
       ) {
@@ -514,7 +521,7 @@ fun HomeScreen(
         modifier = Modifier
           .align(Alignment.CenterEnd)
           .fillMaxHeight()
-          .padding(top = 52.dp, bottom = 78.dp, end = 6.dp)
+          .padding(top = 52.dp, bottom = 87.dp, end = 6.dp)
           .testTag("home_alphabet_rail_container"),
         contentAlignment = Alignment.CenterEnd
       ) {
@@ -583,7 +590,7 @@ fun HomeScreen(
       GlassSurface(
         modifier = Modifier
           .align(Alignment.BottomStart)
-          .padding(start = 20.dp, end = 84.dp, bottom = 6.dp)
+          .padding(start = 20.dp, end = 92.dp, bottom = 15.dp)
           .widthIn(max = 320.dp)
           .graphicsLayer {
             val p = drawerProgressProvider()
@@ -717,7 +724,7 @@ fun HomeScreen(
       GlassSurface(
         modifier = Modifier
           .align(Alignment.BottomEnd)
-          .padding(start = 16.dp, end = 22.dp, bottom = 64.dp)
+          .padding(start = 16.dp, end = 22.dp, bottom = 82.dp)
           .graphicsLayer {
             val p = drawerProgressProvider()
             alpha = (1f - p * 1.6f).coerceIn(0f, 1f)
@@ -812,9 +819,11 @@ fun HomeScreen(
       hapticFeedback = prefs.hapticFeedback,
       reducedMotion = prefs.effectiveReducedMotion,
       lowPowerMode = prefs.effectiveLowEffects,
+      touchPadding = 9.dp,
+      excludeFromSystemGestures = true,
       modifier = Modifier
         .align(Alignment.BottomEnd)
-        .padding(end = 22.dp)
+        .padding(end = 13.dp)
         .graphicsLayer {
           val p = drawerProgressProvider()
           alpha = (1f - p * 1.4f).coerceIn(0f, 1f)

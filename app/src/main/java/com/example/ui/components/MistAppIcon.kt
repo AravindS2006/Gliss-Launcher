@@ -172,8 +172,14 @@ fun MistAppIcon(
           .padding(glyphInsetDp)
       )
     } else {
+      val trimmed = app.label.trim()
+      val initial = if (trimmed.isNotEmpty()) {
+        String(Character.toChars(Character.codePointAt(trimmed, 0))).uppercase(java.util.Locale.getDefault())
+      } else {
+        "?"
+      }
       Text(
-        text = app.label.take(1).uppercase(),
+        text = initial,
         fontFamily = FunctionalSansFontFamily,
         fontSize = (tileSize.value * 0.36f).sp,
         color = MistColors.OffWhite.copy(alpha = 0.88f)

@@ -40,7 +40,8 @@ private var cachedFormatters: CachedFormatters? = null
 
 fun formatCurrentClockSnapshot(context: Context, nowMillis: Long = System.currentTimeMillis()): ClockSnapshot {
   val now = Date(nowMillis)
-  val locale = Locale.getDefault()
+  val locale = androidx.core.os.ConfigurationCompat.getLocales(context.resources.configuration)[0]
+    ?: Locale.getDefault()
   val is24Hour = DateFormat.is24HourFormat(context)
   return synchronized(formatterLock) {
     val active = cachedFormatters?.takeIf { it.locale == locale && it.is24Hour == is24Hour }
