@@ -790,10 +790,10 @@ fun HomeScreen(
       }
     }
 
-    // Bottom-right floating glass button (3-tier priority):
+    // Bottom-right floating glass button (3-tier smart priority):
     // 1. Installed/linked Lock App -> Power icon (Tap = Lock App, Hold = Quick Actions)
     // 2. Accessibility Service active OR not yet declined -> Power icon (Tap = Lock or Disclosure, Hold = Quick Actions)
-    // 3. User declined Accessibility & no Lock App -> Settings gear icon (Tap = Gliss Preferences, Hold = Quick Actions)
+    // 3. User chose Not Now & no Lock App -> Settings gear icon (Tap = Gliss Preferences, Hold = Quick Actions)
     val quickButtonIcon = when (prefs.quickActionMode) {
       QuickActionMode.LOCK_SCREEN -> {
         if (isAdaptiveSettingsFallback) Icons.Rounded.Settings else Icons.Rounded.PowerSettingsNew

@@ -139,6 +139,16 @@ fun MusicAccessDisclosureDialog(
           MusicDisclosureBullet(text = stringResource(R.string.music_disclosure_bullet_battery))
         }
 
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+          text = "Completely optional — you can leave Notification Access off anytime and still use every core Gliss feature safely.",
+          fontFamily = FunctionalSansFontFamily,
+          fontSize = 11.5.sp,
+          lineHeight = 16.sp,
+          color = MistColors.MistGrey.copy(alpha = 0.86f)
+        )
+
         Spacer(modifier = Modifier.height(14.dp))
         HorizontalDivider(color = MistColors.HairlineDivider)
         Spacer(modifier = Modifier.height(12.dp))

@@ -55,13 +55,16 @@ class ExampleRobolectricTest {
     assertFalse(requested.contains(android.Manifest.permission.CALL_PHONE))
     assertFalse(requested.contains(android.Manifest.permission.QUERY_ALL_PACKAGES))
 
-    // Verify ONLY the two strictly scoped, optional services are declared:
-    // 1. GlissLockAccessibilityService (not exported, one-tap screen lock)
-    // 2. GlissMediaListenerService (exported, media-only NotificationListenerService with no-op notification callbacks)
+    // Verify both optional services are declared with least-privilege system bindings and no call listener or Device Admin.
     val services = pkgInfo.services?.toList().orEmpty().sortedBy { it.name }
-    assertEquals("Expected only the two optional Gliss services, found: ${services.map { it.name }}", 2, services.size)
+    assertEquals(
+      "Expected only GlissLockAccessibilityService and GlissMediaListenerService, found: ${services.map { it.name }}",
+      2,
+      services.size
+    )
+
     val lockService = services.single { it.name == "com.example.platform.GlissLockAccessibilityService" }
-    assertFalse("Accessibility service must not be exported", lockService.exported)
+    assertFalse("AccessibilityService must not be exported", lockService.exported)
     assertEquals(android.Manifest.permission.BIND_ACCESSIBILITY_SERVICE, lockService.permission)
 
     val mediaService = services.single { it.name == "com.example.platform.GlissMediaListenerService" }
@@ -70,7 +73,10 @@ class ExampleRobolectricTest {
     assertFalse(services.any { it.name.contains("CallListener", ignoreCase = true) })
 
     val receiverPermissions = pkgInfo.receivers?.mapNotNull { it.permission }.orEmpty()
-    assertFalse(receiverPermissions.contains(android.Manifest.permission.BIND_DEVICE_ADMIN))
+    assertFalse(
+      "Must not declare BIND_DEVICE_ADMIN receiver",
+      receiverPermissions.contains(android.Manifest.permission.BIND_DEVICE_ADMIN)
+    )
 
     assertTrue(BuildConfig.VERSION_NAME.isNotBlank())
     assertTrue("Expected positive VERSION_CODE for any GitHub tag, was ${BuildConfig.VERSION_CODE}", BuildConfig.VERSION_CODE >= 1)

@@ -102,7 +102,7 @@ class LauncherUiRobolectricTest {
     assertFalse("Back press on Home must not finish MainActivity", activity.isFinishing)
     composeTestRule.onNodeWithTag("home_screen").assertIsDisplayed()
 
-    // Tier 2 (no Lock Screen app & Accessibility not yet declined): Power button is shown and prompts Prominent Disclosure on tap
+    // Tier 2 (no Lock Screen app & Accessibility not yet declined): Power button opens prominent disclosure
     composeTestRule.onNodeWithContentDescription("Lock screen or hold for quick actions")
       .assertIsDisplayed()
     composeTestRule.onNodeWithTag("home_quick_actions_button").performClick()
@@ -112,7 +112,7 @@ class LauncherUiRobolectricTest {
     composeTestRule.onNodeWithTag("accessibility_decline_button").assertIsDisplayed().performClick()
     composeTestRule.waitForIdle()
 
-    // Tier 3 (user refused Accessibility): bottom-right button smoothly switches to Preferences icon
+    // Tier 3 (user chose Not Now): bottom-right button smoothly switches to Preferences icon
     composeTestRule.onNodeWithTag("accessibility_disclosure_dialog").assertDoesNotExist()
     composeTestRule.waitUntil(timeoutMillis = 10_000L) {
       Thread.sleep(20)
@@ -126,7 +126,8 @@ class LauncherUiRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("settings_screen").assertIsDisplayed()
 
-    // Verify picker dialog & Accessibility Lock row exist inside Preferences -> System Integration
+    // Verify offline Trust Shield card, Lock app picker, and Accessibility Lock row exist inside Preferences
+    composeTestRule.onNodeWithTag("settings_trust_shield_card").assertIsDisplayed()
     composeTestRule.onNodeWithTag("settings_accessibility_lock_row").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("settings_lock_app_row").performScrollTo().performClick()
     composeTestRule.waitForIdle()
@@ -137,7 +138,7 @@ class LauncherUiRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("home_screen").assertIsDisplayed()
 
-    // Tier 1 (device has an installed Lock Screen app): Gliss auto-detects & prioritizes it over Accessibility, switching icon back to Power
+    // Tier 1 (device has an installed Lock Screen app): Gliss auto-detects & prioritizes it, switching icon back to Power
     val customLockPkg = "com.example.lockscreenapp"
     registerApp(customLockPkg, "Touch Lock")
     activity.sendBroadcast(Intent(Intent.ACTION_PACKAGE_ADDED).apply {
@@ -153,7 +154,7 @@ class LauncherUiRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    // Tapping Power directly launches the linked Lock Screen app (no Accessibility disclosure shown)
+    // Tapping Power directly launches the linked Lock Screen app (no setup dialog shown)
     composeTestRule.onNodeWithContentDescription("Lock screen or hold for quick actions")
       .assertIsDisplayed()
     ShadowSystemClock.advanceBy(Duration.ofMillis(400))

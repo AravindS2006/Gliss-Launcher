@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwipeUp
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material3.Button
@@ -398,6 +399,33 @@ private fun DrawerGestureSetupStep(
     title = "How should apps open?",
     subtitle = "Unlike standard launchers, swiping up on Home is OFF by default so your screen stays calm. Slide the A–Z edge rail to open apps — or enable Swipe Up below."
   )
+
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(12.dp))
+      .background(Color(0x1EFFFFFF))
+      .border(0.6.dp, Color(0x36FFFFFF), RoundedCornerShape(12.dp))
+      .padding(horizontal = 12.dp, vertical = 9.dp)
+      .testTag("setup_trust_badge")
+  ) {
+    Icon(
+      imageVector = Icons.Outlined.VerifiedUser,
+      contentDescription = null,
+      tint = MistColors.PureWhite,
+      modifier = Modifier.size(16.dp)
+    )
+    Text(
+      text = stringResource(R.string.trust_badge_headline),
+      fontFamily = FunctionalSansFontFamily,
+      fontWeight = FontWeight.Medium,
+      fontSize = 11.5.sp,
+      color = MistColors.OffWhite,
+      modifier = Modifier.weight(1f)
+    )
+  }
 
   // Live miniature gesture visual preview
   DrawerGestureMiniDiagram(swipeUpEnabled = preferences.swipeUpOpensDrawer)

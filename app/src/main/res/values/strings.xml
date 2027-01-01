@@ -68,9 +68,11 @@
     <string name="accessibility_disclosure_bullet_scope">Locks the screen only when you explicitly tap the lock button.</string>
     <string name="accessibility_disclosure_bullet_privacy">Never reads screen content, text, passwords, notifications, or keystrokes.</string>
     <string name="accessibility_disclosure_bullet_offline">100% offline with zero network permission and zero idle battery usage.</string>
-    <string name="accessibility_disclosure_footnote">If you decline, the bottom-right button switches to Gliss Preferences (⚙). You can enable Screen Lock anytime in Preferences.</string>
+    <string name="accessibility_disclosure_footnote">If you decline, the bottom-right button switches to Gliss Preferences (⚙). Note: Some UPI/banking apps pause payments if Accessibility is active during beta/closed testing—you can leave this off or link a Lock Screen app instead.</string>
     <string name="accessibility_disclosure_allow">Allow in Settings</string>
     <string name="accessibility_disclosure_decline">Not Now</string>
+    <string name="trust_badge_headline">100% Offline · Zero Internet · Private</string>
+    <string name="trust_badge_body">Zero internet permission · Zero ads or trackers · One-Tap Lock Accessibility and Music Access are strictly optional.</string>
     <string name="call_compat_title">Calls &amp; Pop-ups</string>
     <string name="call_compat_subtitle">Quick OS shortcuts to keep Phone &amp; WhatsApp incoming call screens fast</string>
     <string name="call_compat_notifications_btn">Pop-up</string>

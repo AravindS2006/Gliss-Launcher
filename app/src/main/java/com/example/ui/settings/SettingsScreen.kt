@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -180,6 +181,55 @@ fun SettingsScreen(
           .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
       ) {
+        // BANKING & UPI SAFETY SHIELD
+        GlassSurface(
+          shape = RoundedCornerShape(18.dp),
+          backgroundColor = Color(0x1EFFFFFF),
+          borderColor = Color(0x38FFFFFF),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_trust_shield_card")
+        ) {
+          Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 16.dp, vertical = 14.dp)
+          ) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0x28FFFFFF))
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.VerifiedUser,
+                contentDescription = null,
+                tint = MistColors.PureWhite,
+                modifier = Modifier.size(18.dp)
+              )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(
+                text = stringResource(R.string.trust_badge_headline),
+                fontFamily = FunctionalSansFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.5.sp,
+                color = MistColors.PureWhite
+              )
+              Text(
+                text = stringResource(R.string.trust_badge_body),
+                fontFamily = FunctionalSansFontFamily,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                color = MistColors.OffWhite.copy(alpha = 0.80f)
+              )
+            }
+          }
+        }
+
         // EFFICIENCY & BATTERY
         SectionBlock(title = "Efficiency & Battery") {
           SegmentedPreferenceRow(
@@ -576,11 +626,11 @@ fun SettingsScreen(
               uiState.linkedLockApp != null ->
                 "Standby — using ${uiState.linkedLockApp.label} first"
               uiState.isAccessibilityLockEnabled ->
-                "Active — Power button locks screen natively (biometrics preserved)"
+                "Active — locks screen only (never reads content)"
               prefs.accessibilityLockDeclined ->
-                "Declined — bottom button shows Preferences (tap to enable)"
+                "Off — bottom button opens Preferences (tap to enable anytime)"
               else ->
-                "Not enabled — tap to review disclosure & enable one-tap lock"
+                "Off — optional fallback if no Lock Screen app is installed"
             },
             testTag = "settings_accessibility_lock_row",
             onClick = onOpenAccessibilityLockSetup

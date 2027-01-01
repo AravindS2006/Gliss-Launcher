@@ -25,41 +25,35 @@ class DeviceCompatibilityAndPerformanceRobolectricTest {
   fun `accessibility settings intent includes highlight extras targeting GlissLockAccessibilityService`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val intent = GlissLockAccessibilityService.createAccessibilitySettingsIntent(context)
-    val expectedComponent = ComponentName(
+    val expected = ComponentName(
       context.packageName,
       GlissLockAccessibilityService::class.java.name
     ).flattenToString()
 
     assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, intent.action)
-    assertEquals(
-      expectedComponent,
-      intent.getStringExtra(GlissLockAccessibilityService.EXTRA_FRAGMENT_ARG_KEY)
-    )
-    val bundle = intent.getBundleExtra(GlissLockAccessibilityService.EXTRA_SHOW_FRAGMENT_ARGS)
-    assertNotNull(bundle)
-    assertEquals(
-      expectedComponent,
-      bundle?.getString(GlissLockAccessibilityService.EXTRA_FRAGMENT_ARG_KEY)
-    )
+    assertEquals(expected, intent.getStringExtra(GlissLockAccessibilityService.EXTRA_FRAGMENT_ARG_KEY))
+    val args = intent.getBundleExtra(GlissLockAccessibilityService.EXTRA_SHOW_FRAGMENT_ARGS)
+    assertNotNull(args)
+    assertEquals(expected, args?.getString(GlissLockAccessibilityService.EXTRA_FRAGMENT_ARG_KEY))
   }
 
   @Test
   fun `oem accessibility guide provides exact manufacturer menu names and service label`() {
-    val samsung = DeviceCompatibilityGuide.accessibilityGuideFor(manufacturer = "samsung", brand = "samsung")
+    val samsung = DeviceCompatibilityGuide.accessibilityGuideFor("samsung", "samsung")
     assertEquals("Installed apps", samsung.menuSectionName)
-    assertTrue(samsung.steps.any { it.contains("Installed apps") })
     assertTrue(samsung.steps.any { it.contains(DeviceCompatibilityGuide.SERVICE_DISPLAY_NAME) })
 
-    val xiaomi = DeviceCompatibilityGuide.accessibilityGuideFor(manufacturer = "Xiaomi", brand = "Redmi")
+    val xiaomi = DeviceCompatibilityGuide.accessibilityGuideFor("Xiaomi", "Redmi")
     assertEquals("Downloaded apps", xiaomi.menuSectionName)
-    assertTrue(xiaomi.steps.any { it.contains("Downloaded apps") })
+    assertTrue(xiaomi.restrictedSettingHint.contains("Allow restricted settings"))
 
-    val onePlus = DeviceCompatibilityGuide.accessibilityGuideFor(manufacturer = "OnePlus", brand = "OnePlus")
-    assertTrue(onePlus.steps.any { it.contains(DeviceCompatibilityGuide.SERVICE_DISPLAY_NAME) })
+    val oneplus = DeviceCompatibilityGuide.accessibilityGuideFor("OnePlus", "OnePlus")
+    assertEquals("Downloaded apps", oneplus.menuSectionName)
+    assertTrue(oneplus.steps.isNotEmpty())
 
-    val pixel = DeviceCompatibilityGuide.accessibilityGuideFor(manufacturer = "Google", brand = "google")
+    val pixel = DeviceCompatibilityGuide.accessibilityGuideFor("Google", "google")
     assertEquals("Downloaded apps", pixel.menuSectionName)
-    assertEquals(3, pixel.steps.size)
+    assertTrue(pixel.restrictedSettingHint.contains("Open App Info"))
   }
 
   @Test

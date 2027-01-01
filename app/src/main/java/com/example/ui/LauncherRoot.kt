@@ -610,11 +610,11 @@ fun LauncherRoot(
       )
     }
 
-    // 6c. Google Play-compliant Prominent Disclosure for Gliss One-Tap Screen Lock Accessibility Service
+    // 6c. Play-compliant Prominent Disclosure for Gliss One-Tap Screen Lock Accessibility Service
     if (uiState.showAccessibilityDisclosureDialog) {
       AccessibilityLockDisclosureDialog(
         onAllow = { viewModel.acceptAccessibilityDisclosure(context) },
-        onOpenAppInfo = { viewModel.openOwnAppInfo(context) },
+        onOpenAppInfo = { viewModel.openPackageAppInfo(context, context.packageName) },
         onDecline = { viewModel.declineAccessibilityDisclosure() }
       )
     }
@@ -1174,7 +1174,7 @@ private fun AccessibilityLockDisclosureDialog(
   onDecline: () -> Unit
 ) {
   val haptics = LocalMistHaptics.current
-  val oemGuide = remember { DeviceCompatibilityGuide.accessibilityGuideFor() }
+  val guide = remember { DeviceCompatibilityGuide.accessibilityGuideFor() }
   val isAndroid13Plus = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
   Dialog(
@@ -1244,138 +1244,62 @@ private fun AccessibilityLockDisclosureDialog(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Exact OEM-tailored step-by-step instructions showing the exact menu & switch to tap
         Column(
           verticalArrangement = Arrangement.spacedBy(8.dp),
           modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0x22FFFFFF))
-            .border(0.75.dp, Color(0x45FFFFFF), RoundedCornerShape(14.dp))
+            .background(Color(0x16FFFFFF))
+            .border(0.65.dp, Color(0x2EFFFFFF), RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp)
-            .testTag("accessibility_oem_steps_card")
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-          ) {
-            Text(
-              text = "EXACT STEPS (${oemGuide.deviceFamily.uppercase(java.util.Locale.getDefault())})",
-              fontFamily = FunctionalSansFontFamily,
-              fontWeight = FontWeight.SemiBold,
-              fontSize = 10.sp,
-              letterSpacing = 0.9.sp,
-              color = MistColors.PureWhite.copy(alpha = 0.85f)
-            )
-          }
-          // Highlighted badge showing exact service name to look for
-          Box(
-            modifier = Modifier
-              .clip(RoundedCornerShape(8.dp))
-              .background(Color(0x2EFFFFFF))
-              .border(0.6.dp, Color(0x52FFFFFF), RoundedCornerShape(8.dp))
-              .padding(horizontal = 10.dp, vertical = 5.dp)
-          ) {
-            Text(
-              text = "Look for: ${DeviceCompatibilityGuide.SERVICE_DISPLAY_NAME}",
-              fontFamily = FunctionalSansFontFamily,
-              fontWeight = FontWeight.SemiBold,
-              fontSize = 12.sp,
-              color = MistColors.PureWhite
-            )
-          }
-          oemGuide.steps.forEachIndexed { idx, stepText ->
-            Row(
-              verticalAlignment = Alignment.Top,
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Box(
-                modifier = Modifier
-                  .padding(top = 1.dp)
-                  .size(18.dp)
-                  .clip(RoundedCornerShape(9.dp))
-                  .background(MistColors.PureWhite),
-                contentAlignment = Alignment.Center
-              ) {
-                Text(
-                  text = "${idx + 1}",
-                  fontFamily = FunctionalSansFontFamily,
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 10.5.sp,
-                  color = MistColors.NearBlack
-                )
-              }
-              Spacer(modifier = Modifier.width(8.dp))
-              Text(
-                text = stepText,
-                fontFamily = FunctionalSansFontFamily,
-                fontSize = 12.5.sp,
-                lineHeight = 17.5.sp,
-                color = MistColors.PureWhite.copy(alpha = 0.94f),
-                modifier = Modifier.weight(1f)
-              )
-            }
-          }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Column(
-          verticalArrangement = Arrangement.spacedBy(7.dp),
-          modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0x14FFFFFF))
-            .border(0.6.dp, Color(0x26FFFFFF), RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
           DisclosureBulletRow(text = stringResource(R.string.accessibility_disclosure_bullet_scope))
           DisclosureBulletRow(text = stringResource(R.string.accessibility_disclosure_bullet_privacy))
           DisclosureBulletRow(text = stringResource(R.string.accessibility_disclosure_bullet_offline))
         }
 
-        if (isAndroid13Plus) {
-          Spacer(modifier = Modifier.height(10.dp))
-          Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(12.dp))
-              .background(Color(0x16FFFFFF))
-              .padding(horizontal = 12.dp, vertical = 10.dp)
-          ) {
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Column(
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0x1AFFFFFF))
+            .border(0.65.dp, Color(0x36FFFFFF), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("accessibility_oem_steps_card")
+        ) {
+          Text(
+            text = "WHERE TO ENABLE (${guide.deviceFamily.uppercase(java.util.Locale.ROOT)})",
+            fontFamily = FunctionalSansFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 10.sp,
+            letterSpacing = 0.9.sp,
+            color = MistColors.OffWhite.copy(alpha = 0.78f)
+          )
+          guide.steps.forEachIndexed { idx, step ->
             Text(
-              text = oemGuide.restrictedSettingHint,
+              text = "${idx + 1}. $step",
               fontFamily = FunctionalSansFontFamily,
-              fontSize = 11.5.sp,
-              lineHeight = 16.sp,
-              color = MistColors.OffWhite.copy(alpha = 0.80f)
+              fontSize = 12.sp,
+              lineHeight = 16.5.sp,
+              color = MistColors.OffWhite.copy(alpha = 0.92f)
             )
-            OutlinedButton(
-              onClick = {
-                haptics.trigger(MistHapticEvent.TAP_LIGHT)
-                onOpenAppInfo()
-              },
-              shape = RoundedCornerShape(10.dp),
-              colors = ButtonDefaults.outlinedButtonColors(contentColor = MistColors.PureWhite),
-              modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 40.dp)
-                .testTag("accessibility_open_app_info_button")
-            ) {
-              Text(
-                text = "Restricted setting? Open App Info",
-                fontFamily = FunctionalSansFontFamily,
-                fontSize = 12.sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
+          }
+          if (isAndroid13Plus) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+              text = guide.restrictedSettingHint,
+              fontFamily = FunctionalSansFontFamily,
+              fontSize = 11.sp,
+              lineHeight = 15.5.sp,
+              color = MistColors.FrostedGrey
+            )
           }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         Text(
           text = stringResource(R.string.accessibility_disclosure_footnote),
@@ -1415,7 +1339,32 @@ private fun AccessibilityLockDisclosureDialog(
           )
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        if (isAndroid13Plus) {
+          Spacer(modifier = Modifier.height(8.dp))
+          OutlinedButton(
+            onClick = {
+              haptics.trigger(MistHapticEvent.TAP_LIGHT)
+              onOpenAppInfo()
+            },
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MistColors.PureWhite),
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .testTag("accessibility_open_app_info_button")
+          ) {
+            Text(
+              text = "Open App Info (Restricted Setting)",
+              fontFamily = FunctionalSansFontFamily,
+              fontSize = 12.5.sp,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
 
         TextButton(
           onClick = {
